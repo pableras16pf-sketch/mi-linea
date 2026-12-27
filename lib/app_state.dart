@@ -1,11 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
-import 'dart:isolate';
 
-import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'gtfs/download.dart';
 import 'gtfs/extract.dart';
@@ -25,17 +24,14 @@ class AppState extends ChangeNotifier {
     return AppState(line, store);
   }
 
-  static Future<File> _downloadedFile(String short) async {
-    final d = await getApplicationDocumentsDirectory();
-    return File('${d.path}/lines/$short.json');
-  }
+  static String _key(String short) => 'linea_datos_$short';
 
   /// Usa la versión descargada si existe; si no, la que viene con la app.
   static Future<LineData> _loadLine(String short) async {
-    final f = await _downloadedFile(short);
-    if (await f.exists()) {
+    final saved = (await SharedPreferences.getInstance()).getString(_key(short));
+    if (saved != null) {
       try {
-        return LineData.fromJson(jsonDecode(await f.readAsString()));
+        return LineData.fromJson(jsonDecode(saved));
       } catch (_) {/* cae a la de la app */}
     }
     final txt = await rootBundle.loadString('assets/lines/$short.json');
@@ -48,15 +44,9 @@ class AppState extends ChangeNotifier {
     if (resp.statusCode != 200) {
       throw Exception('El portal del CRTM respondió ${resp.statusCode}');
     }
-    final bytes = resp.bodyBytes;
-    final short = line.shortName;
-    final json = await Isolate.run(() =>
-        extractLine(unzipGtfs(bytes), short, sourceUrl: crtmUrbanGtfsUrl)
-            ?.toJson());
-    if (json == null) throw Exception('La línea $short ya no aparece en el GTFS');
-    final f = await _downloadedFile(short);
-    await f.create(recursive: true);
-    await f.writeAsString(jsonEncode(json));
+    final json = await compute(_extractJson, (resp.bodyBytes, line.shortName));
+    if (json == null) throw Exception('La línea ${line.shortName} ya no aparece en el GTFS');
+    await (await SharedPreferences.getInstance()).setString(_key(line.shortName), jsonEncode(json));
     line = LineData.fromJson(json);
     notifyListeners();
   }
@@ -69,6 +59,9 @@ class AppState extends ChangeNotifier {
   bool isSuppressed(String stopId, DateTime day) =>
       store.suppressions.any((s) => s.stopId == stopId && s.activeOn(day));
 }
+
+Map<String, dynamic>? _extractJson((List<int>, String) args) =>
+    extractLine(unzipGtfs(args.$1), args.$2, sourceUrl: crtmUrbanGtfsUrl)?.toJson();
 
 class AppScope extends InheritedNotifier<AppState> {
   const AppScope({super.key, required AppState state, required super.child})

@@ -79,6 +79,18 @@ El APK de release va firmado con la clave de depuración: vale para instalarlo a
 móvil ("instalar apps desconocidas"). Para Google Play hace falta una clave propia
 (`android/key.properties`) y una cuenta de desarrollador de Google Play (pago único).
 
+## Probarla en el navegador (sin Android)
+
+```bash
+flutter build web --release --no-web-resources-cdn
+```
+
+Genera `build/web/`, que se puede servir en cualquier hosting estático (por ejemplo, GitHub
+Pages). Las notas, el turno y las rutas se guardan en el navegador de cada uno. Si la página
+se abre dentro de un visor que bloquea conexiones externas, como la vista previa de Claude,
+no carga el fondo del mapa (el recorrido y las paradas sí) y no funciona el botón de
+actualizar datos.
+
 ## iPhone
 
 El código es el mismo (Flutter). Hace falta:

@@ -10,8 +10,7 @@ import 'package:linea_conductor/store/store.dart';
 void main() {
   testWidgets('la app arranca con la Pi2 y navega por las pestañas', (tester) async {
     final line = LineData.fromJson(jsonDecode(File('assets/lines/PI2.json').readAsStringSync()));
-    final dir = Directory.systemTemp.createTempSync('app');
-    final store = await tester.runAsync(() => AppStore.open(dir: dir));
+    final store = await tester.runAsync(() => AppStore.open(backend: MemoryBackend()));
     final state = AppState(line, store!);
     await tester.pumpWidget(AppScope(state: state, child: const LineaApp()));
     await tester.pump();

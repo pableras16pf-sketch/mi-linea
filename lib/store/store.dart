@@ -1,7 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../geo/gpx.dart';
 
@@ -104,6 +103,30 @@ class Relief {
       Relief(minuteOfDay: j['m'], place: j['place'] ?? '', note: j['note'] ?? '');
 }
 
+/// Dónde se guarda el JSON del conductor. En el móvil y en el navegador se
+/// usa SharedPreferences (en web, el almacenamiento local del navegador).
+abstract class StoreBackend {
+  Future<String?> read();
+  Future<void> write(String data);
+}
+
+class PrefsBackend implements StoreBackend {
+  static const key = 'linea_conductor_v1';
+  @override
+  Future<String?> read() async => (await SharedPreferences.getInstance()).getString(key);
+  @override
+  Future<void> write(String data) async =>
+      (await SharedPreferences.getInstance()).setString(key, data);
+}
+
+class MemoryBackend implements StoreBackend {
+  String? data;
+  @override
+  Future<String?> read() async => data;
+  @override
+  Future<void> write(String d) async => data = d;
+}
+
 /// Todo lo que el conductor guarda en su móvil. Un único JSON, sin servidor.
 class AppStore {
   List<Note> notes = [];
@@ -111,17 +134,18 @@ class AppStore {
   Map<String, Shift> shifts = {}; // por fecha
   List<Track> tracks = [];
 
-  File? _file;
+  StoreBackend? _backend;
 
-  static Future<AppStore> open({Directory? dir}) async {
-    final d = dir ?? await getApplicationDocumentsDirectory();
-    final s = AppStore().._file = File('${d.path}/linea_conductor.json');
-    if (await s._file!.exists()) {
+  static Future<AppStore> open({StoreBackend? backend}) async {
+    final b = backend ?? PrefsBackend();
+    final s = AppStore().._backend = b;
+    final txt = await b.read();
+    if (txt != null && txt.isNotEmpty) {
       try {
-        s._load(jsonDecode(await s._file!.readAsString()));
+        s._load(jsonDecode(txt));
       } catch (_) {
-        // Fichero dañado: se conserva una copia y se empieza de cero.
-        await s._file!.copy('${s._file!.path}.bak');
+        // Datos dañados: se empieza de cero sin borrar lo guardado hasta el
+        // próximo cambio.
       }
     }
     return s;
@@ -146,11 +170,7 @@ class AppStore {
       };
 
   Future<void> save() async {
-    final f = _file;
-    if (f == null) return;
-    final tmp = File('${f.path}.tmp');
-    await tmp.writeAsString(jsonEncode(toJson()));
-    await tmp.rename(f.path);
+    await _backend?.write(jsonEncode(toJson()));
   }
 
   /// Paquete para compartir con un compañero: notas y supresiones de una línea.

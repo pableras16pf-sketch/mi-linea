@@ -52,7 +52,24 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       const Divider(),
       Expanded(
         child: trips.isEmpty
-            ? const Center(child: Text('No hay servicio programado este día.'))
+            ? Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('No hay servicio programado este día.'),
+                  const SizedBox(height: 12),
+                  FilledButton.tonal(
+                    child: const Text('Ir al próximo día con servicio'),
+                    onPressed: () {
+                      for (var i = 1; i <= 60; i++) {
+                        final d = _day.add(Duration(days: i));
+                        if (line.tripsOn(d).isNotEmpty) {
+                          setState(() => _day = d);
+                          return;
+                        }
+                      }
+                    },
+                  ),
+                ]),
+              )
             : ListView.builder(
                 controller: _scroll,
                 itemCount: trips.length,
