@@ -85,8 +85,12 @@ móvil ("instalar apps desconocidas"). Para Google Play hace falta una clave pro
 flutter build web --release --no-web-resources-cdn
 ```
 
-Genera `build/web/`, que se puede servir en cualquier hosting estático (por ejemplo, GitHub
-Pages). Las notas, el turno y las rutas se guardan en el navegador de cada uno. Si la página
+Genera `build/web/`, que se puede servir en cualquier hosting estático.
+
+**Versión web publicada:** https://pableras16pf-sketch.github.io/mi-linea/
+La publica sola el flujo `.github/workflows/pages.yml` en cada push a `main`, tras pasar
+`flutter analyze` y los tests. Para que funcione, en GitHub hay que activar una vez
+*Settings → Pages → Build and deployment → Source: GitHub Actions*. Las notas, el turno y las rutas se guardan en el navegador de cada uno. Si la página
 se abre dentro de un visor que bloquea conexiones externas, como la vista previa de Claude,
 no carga el fondo del mapa (el recorrido y las paradas sí) y no funciona el botón de
 actualizar datos.
