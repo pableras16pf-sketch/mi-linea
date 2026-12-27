@@ -11,6 +11,8 @@ import 'gtfs/extract.dart';
 import 'model/holidays.dart';
 import 'model/line.dart';
 import 'model/line_index.dart';
+import 'sync/avisos_server.dart';
+import 'sync/sync.dart';
 import 'store/store.dart';
 
 const defaultLine = 'PI2';
@@ -26,9 +28,14 @@ class AppState extends ChangeNotifier {
 
   /// Avisos de arranque (datos dañados, etc.) que la app enseña arriba.
   final List<String> warnings;
-  AppState(this.line, this.store, {List<String>? warnings, List<LineIndexEntry>? index})
+  /// Servidor de avisos compartidos (puede estar sin configurar).
+  final AvisosServer server;
+
+  AppState(this.line, this.store,
+      {List<String>? warnings, List<LineIndexEntry>? index, AvisosServer? server})
       : warnings = warnings ?? [if (store.loadError != null) store.loadError!],
-        index = index ?? const [] {
+        index = index ?? const [],
+        server = server ?? AvisosServer(const ServerConfig('', '')) {
     _cache[keyOf(line)] = line;
   }
 
@@ -42,7 +49,11 @@ class AppState extends ChangeNotifier {
     var key = prefs.getString(_prefCurrent) ?? defaultLine;
     if (!index.any((e) => e.key == key)) key = defaultLine;
     final line = await _loadLine(key, warnings);
-    return AppState(line, store, warnings: warnings, index: index);
+    var cfg = ServerConfig.fromJson(const {});
+    try {
+      cfg = ServerConfig.fromJson(jsonDecode(await rootBundle.loadString('assets/config/servidor.json')));
+    } catch (_) {}
+    return AppState(line, store, warnings: warnings, index: index, server: AvisosServer(cfg));
   }
 
   static Future<List<LineIndexEntry>> loadIndex() async {
@@ -150,6 +161,7 @@ class AppState extends ChangeNotifier {
               text: text,
               createdAt: now,
               auto: true,
+              token: newToken(),
               detail: st,
             ));
         if (store.errors.where((e) => e.auto).length > 50) {
@@ -163,6 +175,81 @@ class AppState extends ChangeNotifier {
     } finally {
       _logging = false;
     }
+  }
+
+  bool get serverReady => server.config.enabled;
+  bool get inGroup => store.groupCode != null;
+
+  var _syncing = false;
+  bool get syncing => _syncing;
+
+  /// Último problema de conexión con el servidor (null si fue bien).
+  String? syncError;
+
+  /// Última vez que se habló bien con el servidor en esta sesión.
+  DateTime? lastChecked;
+
+  /// Sincroniza los avisos compartidos. Devuelve null si no tocaba.
+  Future<SyncResult?> sync() async {
+    if (!serverReady || !inGroup || _syncing) return null;
+    _syncing = true;
+    notifyListeners();
+    try {
+      final r = await syncReports(store, server);
+      syncError = r.sendError;
+      lastChecked = DateTime.now();
+      await store.save();
+      return r;
+    } on ServerException catch (e) {
+      syncError = e.message;
+      return null;
+    } finally {
+      _syncing = false;
+      notifyListeners();
+    }
+  }
+
+  /// Entra en un grupo con su código. Lanza [ServerException] si no vale.
+  Future<void> joinGroup(String code, String alias) async {
+    final c = code.trim().toUpperCase();
+    final name = await server.groupName(c);
+    _leave();
+    store
+      ..groupCode = c
+      ..groupName = name
+      ..alias = alias.trim()
+      ..lastSync = null;
+    await changed();
+    await sync();
+  }
+
+  /// Crea un grupo nuevo y entra. Devuelve el código para pasarlo.
+  Future<String> createGroup(String name, String alias) async {
+    final code = await server.createGroup(name.trim());
+    await joinGroup(code, alias);
+    return code;
+  }
+
+  Future<void> leaveGroup() async {
+    _leave();
+    await changed();
+  }
+
+  void _leave() {
+    // Los avisos de los compañeros eran del grupo: se quitan. Los propios se
+    // quedan en el móvil, sin compartir.
+    store.errors.removeWhere((e) => e.shared && !e.mine);
+    for (final e in store.errors) {
+      e
+        ..shared = false
+        ..dirty = false;
+    }
+    store.errors.removeWhere((e) => e.deleted);
+    store
+      ..groupCode = null
+      ..groupName = null
+      ..lastSync = null;
+    syncError = null;
   }
 
   Future<void> changed() async {

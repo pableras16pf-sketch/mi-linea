@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show FlutterError, PlatformDispatcher;
 import 'package:material_ui/material_ui.dart';
 
@@ -55,8 +57,34 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   var _tab = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Avisos del grupo: al abrir la app y cada 3 minutos mientras está abierta.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
+    _timer = Timer.periodic(const Duration(minutes: 3), (_) => _sync());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _sync();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _sync() {
+    if (mounted) syncAndTell(context);
+  }
 
   @override
   Widget build(BuildContext context) {

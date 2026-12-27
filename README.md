@@ -30,6 +30,14 @@ borrar, y se comparte como texto (WhatsApp, correo…). Si la app falla, el fall
 con los datos técnicos, y si se repite sólo suma una vez más. Los avisos de una línea (no los
 automáticos) viajan también al exportar las notas.
 
+**Compartidos con el grupo:** con el servidor configurado (ver
+[`server/INSTALAR.md`](server/INSTALAR.md)), los conductores entran en un grupo con un código
+(`ML-XXXX-XXXX-XXXX`) y los avisos que marquen como compartidos llegan a todos. La app
+sincroniza al abrirse, al volver a ella, cada 3 minutos y al deslizar hacia abajo, y avisa de
+los nuevos. Sólo el autor puede cambiar el texto o borrar su aviso; cualquiera del grupo puede
+cambiar el estado. Sin conexión, lo cambiado se queda pendiente y se manda después.
+No hay notificaciones con la app cerrada.
+
 ## Líneas
 
 26 líneas que pasan por Getafe (`tool/lines.json`). Se cambia de línea tocando el título, arriba:
@@ -128,7 +136,7 @@ Requisitos: Flutter 3.50 (stable) y Android SDK.
 
 ```bash
 flutter pub get
-flutter test                 # 36 pruebas: GTFS, 26 líneas, detección de línea, calendario, festivos oficiales, GPX/desvíos, notas, datos dañados, arranque de la app
+flutter test                 # 40 pruebas: GTFS, 26 líneas, detección de línea, calendario, festivos oficiales, GPX/desvíos, notas, datos dañados, arranque de la app
 flutter build apk --release  # → build/app/outputs/flutter-apk/app-release.apk
 ```
 

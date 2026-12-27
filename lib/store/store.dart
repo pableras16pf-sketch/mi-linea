@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -67,6 +68,27 @@ class ErrorReport {
   /// Veces que se ha repetido (sólo los automáticos).
   int count;
 
+  /// Compartido con el grupo (servidor).
+  bool shared;
+
+  /// Clave secreta del aviso: sólo la tiene el móvil que lo creó (sirve para
+  /// cambiarlo o borrarlo en el servidor). Null en avisos de compañeros.
+  final String? token;
+
+  /// Quién lo escribió (alias que elige el conductor).
+  String author;
+
+  /// Nombre de la parada, para quien no tenga esa línea cargada.
+  String? stopName;
+
+  /// Hay cambios que todavía no se han mandado al servidor.
+  bool dirty;
+
+  /// Borrado aquí; falta avisar al servidor.
+  bool deleted;
+
+  bool get mine => token != null;
+
   ErrorReport({
     required this.id,
     required this.line,
@@ -79,6 +101,12 @@ class ErrorReport {
     this.auto = false,
     this.detail = '',
     this.count = 1,
+    this.shared = false,
+    this.token,
+    this.author = '',
+    this.stopName,
+    this.dirty = false,
+    this.deleted = false,
   }) : updatedAt = updatedAt ?? createdAt;
 
   Map<String, dynamic> toJson() => {
@@ -93,7 +121,19 @@ class ErrorReport {
         if (auto) 'auto': true,
         if (detail.isNotEmpty) 'detail': detail,
         if (count > 1) 'count': count,
+        if (shared) 'shared': true,
+        if (token != null) 'token': token,
+        if (author.isNotEmpty) 'author': author,
+        if (stopName != null) 'stopName': stopName,
+        if (dirty) 'dirty': true,
+        if (deleted) 'deleted': true,
       };
+
+  /// Para pasarlo a un compañero por fichero: sin la clave secreta.
+  Map<String, dynamic> toShareJson() => toJson()
+    ..remove('token')
+    ..remove('dirty')
+    ..remove('deleted');
 
   factory ErrorReport.fromJson(Map<String, dynamic> j) => ErrorReport(
         id: j['id'],
@@ -107,6 +147,12 @@ class ErrorReport {
         auto: j['auto'] == true,
         detail: j['detail'] ?? '',
         count: (j['count'] as num?)?.toInt() ?? 1,
+        shared: j['shared'] == true,
+        token: j['token'],
+        author: j['author'] ?? '',
+        stopName: j['stopName'],
+        dirty: j['dirty'] == true,
+        deleted: j['deleted'] == true,
       );
 }
 
@@ -229,6 +275,12 @@ class AppStore {
   /// Avisos de error, los más nuevos primero.
   List<ErrorReport> errors = [];
 
+  /// Grupo de avisos compartidos (código secreto y nombre), alias del
+  /// conductor y última sincronización con el servidor.
+  String? groupCode, groupName;
+  String alias = '';
+  DateTime? lastSync;
+
   /// Si los datos guardados no se pudieron leer, el motivo (para avisar).
   String? loadError;
 
@@ -268,6 +320,11 @@ class AppStore {
     tracks = [for (final e in j['tracks'] ?? const []) Track.fromJson(e)];
     holidays = {for (final d in j['holidays'] ?? const []) d as String};
     errors = [for (final e in j['errors'] ?? const []) ErrorReport.fromJson(e)];
+    final g = j['grupo'] as Map<String, dynamic>?;
+    groupCode = g?['codigo'];
+    groupName = g?['nombre'];
+    alias = g?['alias'] ?? '';
+    lastSync = g?['ultima'] == null ? null : DateTime.tryParse(g!['ultima']);
   }
 
   Map<String, dynamic> toJson() => {
@@ -278,6 +335,12 @@ class AppStore {
         'tracks': tracks.map((e) => e.toJson()).toList(),
         'holidays': (holidays.toList()..sort()),
         'errors': errors.map((e) => e.toJson()).toList(),
+        'grupo': {
+          if (groupCode != null) 'codigo': groupCode,
+          if (groupName != null) 'nombre': groupName,
+          'alias': alias,
+          if (lastSync != null) 'ultima': lastSync!.toIso8601String(),
+        },
       };
 
   Future<void> save() async {
@@ -294,7 +357,7 @@ class AppStore {
         'holidays': (holidays.toList()..sort()),
         'errors': [
           for (final e in errors)
-            if (!e.auto && e.line == line) e.toJson()
+            if (!e.auto && !e.deleted && e.line == line) e.toShareJson()
         ],
       });
 
@@ -337,6 +400,12 @@ class AppStore {
 
 String newId() =>
     '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${Object().hashCode.toRadixString(36)}';
+
+/// Clave secreta aleatoria (para poder cambiar o borrar un aviso propio).
+String newToken() {
+  final r = Random.secure();
+  return [for (var i = 0; i < 24; i++) r.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+}
 
 /// Texto legible de los avisos, para mandarlo por WhatsApp o correo.
 String errorsAsText(List<ErrorReport> list, String Function(String? stopId) stopName) {
