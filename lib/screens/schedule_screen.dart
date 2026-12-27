@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
+import '../model/holidays.dart';
 import '../model/line.dart';
 import '../store/store.dart';
 
@@ -56,33 +57,44 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Festivo: ${app.holidayLabel(_day)}',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
               Text(_showAnyway
-                  ? 'Festivo marcado. Abajo, el horario normal de este día de la semana.'
-                  : 'Festivo marcado: sin servicio.'),
+                  ? 'Abajo, el horario normal de este día de la semana.'
+                  : app.config.holidayPolicy == HolidayPolicy.noService
+                      ? 'La línea no circula en festivo.'
+                      : 'Se muestra el horario de domingo'
+                          '${app.config.policyConfirmed ? '' : ' (sin confirmar para esta línea)'}.'),
+              if (app.officialHoliday(_day) case final o?)
+                Text('Fuente: ${o.source}', style: const TextStyle(fontSize: 12)),
               Wrap(spacing: 8, children: [
                 TextButton(
                   onPressed: () => setState(() => _showAnyway = !_showAnyway),
-                  child: Text(_showAnyway ? 'Ocultar horario' : 'Ver horario igualmente'),
+                  child: Text(_showAnyway ? 'Ocultar' : 'Ver horario normal'),
                 ),
-                TextButton(
-                  onPressed: () {
-                    _showAnyway = false;
-                    app.setHoliday(_day, false);
-                  },
-                  child: const Text('Quitar festivo'),
-                ),
+                if (app.isUserHoliday(_day))
+                  TextButton(
+                    onPressed: () {
+                      _showAnyway = false;
+                      app.setHoliday(_day, false);
+                    },
+                    child: const Text('Quitar festivo'),
+                  ),
               ]),
             ]),
           ),
         )
-      else if (!line.hasHolidayExceptions)
+      else
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(children: [
-            const Expanded(
-              child: Text('Los datos del CRTM no traen festivos para esta línea. '
-                  'Márcalos tú.',
-                  style: TextStyle(color: Colors.amber)),
+            Expanded(
+              child: Text(
+                  app.missingHolidayData(_day)
+                      ? 'No hay festivos oficiales cargados para ${_day.year}. Márcalos tú.'
+                      : 'Festivos oficiales de ${_day.year} incluidos. '
+                          'Si falta alguno, márcalo.',
+                  style: const TextStyle(color: Colors.amber, fontSize: 13)),
             ),
             TextButton(
               onPressed: () => app.setHoliday(_day, true),
@@ -95,7 +107,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         child: trips.isEmpty
             ? Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(holiday ? 'Festivo: sin servicio.' : 'No hay servicio programado este día.'),
+                  Text(holiday ? 'Festivo: sin servicio en esta línea.' : 'No hay servicio programado este día.'),
                   const SizedBox(height: 12),
                   FilledButton.tonal(
                     child: const Text('Ir al próximo día con servicio'),

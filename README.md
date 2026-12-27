@@ -12,7 +12,7 @@ abiertos del CRTM, y lo demás lo apunta el propio conductor en su móvil.
 | Pestaña | Qué tiene |
 |---|---|
 | **Recorrido** | Mapa con el trazado oficial y las paradas, o lista parada a parada (cabeceras en negrita). Los dos recorridos de la Pi2: *San Marcos–El Lomo–Carpetania* y *Carpetania–Los Gavilanes*. Al tocar una parada: próximos pasos de hoy, notas, y botón para marcarla **suprimida** (motivo y fecha de fin). Mantener pulsado el mapa → nota en ese punto. |
-| **Horarios** | Salidas del día elegido, con la próxima resaltada. Al tocar una salida: horas en cada parada y "Añadir a mi turno". El GTFS no trae festivos para esta línea: el conductor marca los festivos ("Marcar festivo") y esos días salen sin servicio, con opción de ver el horario igualmente. Los festivos se pasan junto con las notas. |
+| **Horarios** | Salidas del día elegido, con la próxima resaltada. Al tocar una salida: horas en cada parada y "Añadir a mi turno". Festivos: ver "Festivos" más abajo. |
 | **Mi turno** | Tus salidas y relevos del día, cuenta atrás hasta la próxima salida y **minutos de regulación** entre una vuelta y la siguiente (en naranja si quedan menos de 3). Lo apuntas tú, la app no lee datos de Avanza. |
 | **Notas** | Notas por tipo (atasco, giro complicado, no cabe el autobús, aviso). **Pasar a un compañero**: genera un archivo `.json` para mandarlo por WhatsApp o correo; el compañero lo importa sin que se dupliquen las notas. |
 | **Rutas GPX** | Importa una ruta grabada (por ejemplo, **exportada de Wikiloc**) y la compara con el recorrido oficial (ver abajo). |
@@ -40,6 +40,25 @@ automática). Lo que sí aparece en resúmenes de búsqueda: uso sólo personal 
 prohibición de descargas masivas y de redistribuir contenido. Por eso la app sólo admite
 importar a mano, ruta a ruta, y conviene que cada conductor importe **sus propias rutas** o
 las que un compañero le dé directamente. Nada de descargar en bloque rutas de otros usuarios.
+
+## Festivos
+
+El GTFS del CRTM (versión 20261205) sólo marca el 1 de enero, y sólo en 30 de las 117 líneas
+urbanas; los demás festivos de 2027 no aparecen en ninguna línea. Por eso la app los aplica ella
+misma (`lib/model/holidays.dart`):
+
+- **Comunidad de Madrid 2027** (12 días, incluye los nacionales): 1 y 6 ene, 19, 25 y 26 mar,
+  1 may, 16 ago, 12 oct, 1 nov, 6, 8 y 25 dic. Fuente: BOCM núm. 234 de 1/10/2026,
+  Decreto 82/2026 (comprobado en el texto del BOCM).
+- **Getafe, locales 2027**: 6 y 17 de mayo. Fuente: acuerdo del Pleno anunciado por el
+  Ayuntamiento el 23/9/2026. Falta contrastarlo con la resolución de fiestas locales del BOCM.
+- **Qué hace cada línea en festivo**: la Pi2 no circula (confirmado por conductores de la línea).
+  Las demás líneas, por defecto, usan el horario de domingo, y la app avisa de que eso no está
+  confirmado para esa línea. Se configura en `lineConfigFor`.
+- **Festivos marcados a mano**: para otros municipios, años sin datos o cambios. Se pasan a los
+  compañeros junto con las notas.
+- **Cada año** hay que añadir los festivos nuevos: la Comunidad publica su decreto hacia
+  septiembre u octubre, y los locales salen después en el BOCM.
 
 ## Datos
 
@@ -71,7 +90,7 @@ Requisitos: Flutter 3.50 (stable) y Android SDK.
 
 ```bash
 flutter pub get
-flutter test                 # 19 pruebas: GTFS, calendario, festivos, GPX/desvíos, notas, datos dañados, arranque de la app
+flutter test                 # 22 pruebas: GTFS, calendario, festivos oficiales, GPX/desvíos, notas, datos dañados, arranque de la app
 flutter build apk --release  # → build/app/outputs/flutter-apk/app-release.apk
 ```
 

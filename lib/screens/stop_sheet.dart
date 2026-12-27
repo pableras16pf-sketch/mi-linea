@@ -52,8 +52,8 @@ class _StopSheet extends StatelessWidget {
         Text('Próximos pasos hoy (horario teórico)', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 4),
         Text(
-            app.isHoliday(day)
-                ? 'Hoy está marcado como festivo: sin servicio.'
+            app.isHoliday(day) && times.isEmpty
+                ? 'Hoy es festivo (${app.holidayLabel(day)}): sin servicio.'
                 : next.isEmpty
                     ? 'No hay más pasos hoy en este recorrido.'
                     : next.map(hhmm).join('   '),

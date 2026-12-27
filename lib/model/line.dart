@@ -166,6 +166,21 @@ class LineData {
       trips.where((t) => serviceById[t.service]?.activeOn(d) ?? false).toList()
         ..sort((a, b) => a.departure.compareTo(b.departure));
 
+  /// Expediciones de [d] como si fuera el día de la semana [weekday]
+  /// (1 = lunes ... 7 = domingo), respetando las fechas de validez.
+  /// Sirve para aplicar el horario de domingo en un festivo.
+  List<TripData> tripsAsWeekday(DateTime d, int weekday) {
+    final key = ymd(d);
+    bool ok(ServiceData s) =>
+        !s.removed.contains(key) &&
+        s.start.isNotEmpty &&
+        key.compareTo(s.start) >= 0 &&
+        key.compareTo(s.end) <= 0 &&
+        s.days[weekday - 1];
+    return trips.where((t) => serviceById[t.service] != null && ok(serviceById[t.service]!)).toList()
+      ..sort((a, b) => a.departure.compareTo(b.departure));
+  }
+
   /// Último día con servicio en los datos (yyyymmdd), para avisar de caducidad.
   String get lastServiceDate {
     var last = '';

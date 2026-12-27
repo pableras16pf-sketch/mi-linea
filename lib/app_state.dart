@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'gtfs/download.dart';
 import 'gtfs/extract.dart';
+import 'model/holidays.dart';
 import 'model/line.dart';
 import 'store/store.dart';
 
@@ -64,10 +65,35 @@ class AppState extends ChangeNotifier {
     await store.save();
   }
 
-  bool isHoliday(DateTime day) => store.holidays.contains(ymd(day));
+  LineConfig get config => lineConfigFor(line.shortName);
 
-  /// Expediciones del día, sin servicio si el conductor lo marcó festivo.
-  List<TripData> tripsOn(DateTime day) => isHoliday(day) ? const [] : line.tripsOn(day);
+  /// Festivo oficial de ese día para esta línea (Comunidad de Madrid + local).
+  OfficialHoliday? officialHoliday(DateTime day) => officialHolidayOn(day, config.municipality);
+
+  /// Festivo marcado a mano por el conductor (otros municipios, cambios...).
+  bool isUserHoliday(DateTime day) => store.holidays.contains(ymd(day));
+
+  bool isHoliday(DateTime day) => isUserHoliday(day) || officialHoliday(day) != null;
+
+  /// Nombre del festivo para enseñarlo, o null.
+  String? holidayLabel(DateTime day) {
+    final o = officialHoliday(day);
+    if (o != null) return o.name;
+    return isUserHoliday(day) ? 'Festivo marcado por ti' : null;
+  }
+
+  /// ¿Faltan festivos oficiales para el año de [day]?
+  bool missingHolidayData(DateTime day) => !officialHolidayYears.contains(day.year);
+
+  /// Expediciones del día teniendo en cuenta los festivos: según la línea,
+  /// sin servicio o con el horario de domingo.
+  List<TripData> tripsOn(DateTime day) {
+    if (!isHoliday(day)) return line.tripsOn(day);
+    return switch (config.holidayPolicy) {
+      HolidayPolicy.noService => const [],
+      HolidayPolicy.sundaySchedule => line.tripsAsWeekday(day, DateTime.sunday),
+    };
+  }
 
   Future<void> setHoliday(DateTime day, bool value) {
     value ? store.holidays.add(ymd(day)) : store.holidays.remove(ymd(day));

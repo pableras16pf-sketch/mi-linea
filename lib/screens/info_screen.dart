@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
+import '../model/holidays.dart';
 import '../model/line.dart';
 
 class InfoScreen extends StatefulWidget {
@@ -50,6 +51,24 @@ class _InfoScreenState extends State<InfoScreen> {
         ),
         const SizedBox(height: 4),
         const Text('Descarga unos 9 MB. Mejor con wifi.', style: TextStyle(fontSize: 12)),
+        const Divider(height: 32),
+        Text('Festivos', style: Theme.of(context).textTheme.titleMedium),
+        Text(app.config.holidayPolicy == HolidayPolicy.noService
+            ? 'En festivo esta línea no circula.'
+            : 'En festivo se aplica el horario de domingo'
+                '${app.config.policyConfirmed ? '' : ' (sin confirmar para esta línea)'}.'),
+        const SizedBox(height: 4),
+        for (final h in officialHolidays.where((h) =>
+            h.scope == HolidayScope.regional || h.municipality == app.config.municipality))
+          Text('${h.date.substring(6)}/${h.date.substring(4, 6)}/${h.date.substring(0, 4)}  ${h.name}'),
+        const SizedBox(height: 4),
+        Text('Fuentes: ${{
+          for (final h in officialHolidays.where((h) =>
+              h.scope == HolidayScope.regional || h.municipality == app.config.municipality))
+            h.source
+        }.join('; ')}.', style: const TextStyle(fontSize: 12)),
+        if (app.store.holidays.isNotEmpty)
+          Text('Marcados por ti: ${app.store.holidays.length}', style: const TextStyle(fontSize: 12)),
         const Divider(height: 32),
         InkWell(
           onTap: () => launchUrl(Uri.parse('https://www.crtm.es')),
