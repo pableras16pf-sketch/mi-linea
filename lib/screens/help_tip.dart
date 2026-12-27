@@ -36,6 +36,12 @@ const helpTips = <String, (IconData, String)>{
     'Tus notas de la línea: obras, sitios donde no cabe el autobús, paradas provisionales… '
         'Puedes exportarlas y pasárselas a un compañero.'
   ),
+  'errores': (
+    Icons.report_problem_outlined,
+    'Apunta aquí lo que no cuadra: una parada mal situada, un horario que no es, un recorrido que ha '
+        'cambiado… Se guarda en tu móvil. Tócalo para cambiarlo o marcarlo como avisado o resuelto, y '
+        'compártelo con el botón de arriba. Si la app falla, el fallo se apunta solo.'
+  ),
   'gpx': (
     Icons.gps_fixed,
     'Importa una ruta GPX grabada (por ejemplo, de Wikiloc). La app adivina la línea y te enseña dónde '

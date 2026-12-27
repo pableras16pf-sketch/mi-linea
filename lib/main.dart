@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show FlutterError, PlatformDispatcher;
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
+import 'screens/errors_screen.dart';
 import 'screens/info_screen.dart';
 import 'screens/notes_screen.dart';
 import 'screens/route_screen.dart';
@@ -11,6 +13,16 @@ import 'screens/tracks_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final state = await AppState.load();
+  // Los fallos de la app se apuntan solos en "Avisos de error".
+  final previous = FlutterError.onError;
+  FlutterError.onError = (details) {
+    previous?.call(details);
+    state.logAppError(details.exception, details.stack);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    state.logAppError(error, stack);
+    return true;
+  };
   runApp(AppScope(state: state, child: const LineaApp()));
 }
 
@@ -66,6 +78,16 @@ class _HomeShellState extends State<HomeShell> {
           ]),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Avisos de error',
+            icon: Badge(
+              isLabelVisible: AppScope.of(context).pendingErrors > 0,
+              label: Text('${AppScope.of(context).pendingErrors}'),
+              child: const Icon(Icons.report_problem_outlined),
+            ),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const ErrorsScreen())),
+          ),
           IconButton(
             tooltip: 'Datos y avisos',
             icon: const Icon(Icons.info_outline),

@@ -114,6 +114,57 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Avisos pendientes (para el número rojo del botón).
+  int get pendingErrors => store.errors.where((e) => e.status == 'pendiente').length;
+
+  var _logging = false;
+
+  /// Apunta un fallo de la app como aviso. Si ya hay uno igual sin resolver,
+  /// sólo suma una repetición. No avisa a la pantalla en el momento (el fallo
+  /// puede venir de un repintado): lo hace en el siguiente ciclo.
+  void logAppError(Object error, StackTrace? stack) {
+    if (_logging) return; // un fallo al apuntar otro fallo: no entrar en bucle
+    _logging = true;
+    try {
+      final msg = error.toString().split('\n').first;
+      final text = msg.length > 300 ? '${msg.substring(0, 300)}…' : msg;
+      final now = DateTime.now();
+      ErrorReport? same;
+      for (final e in store.errors) {
+        if (e.auto && e.status != 'resuelto' && e.text == text) {
+          same = e;
+          break;
+        }
+      }
+      if (same != null) {
+        same.count++;
+        same.updatedAt = now;
+      } else {
+        final st = (stack?.toString() ?? '').split('\n').take(12).join('\n');
+        store.errors.insert(
+            0,
+            ErrorReport(
+              id: newId(),
+              line: line.shortName,
+              kind: 'app',
+              text: text,
+              createdAt: now,
+              auto: true,
+              detail: st,
+            ));
+        if (store.errors.where((e) => e.auto).length > 50) {
+          store.errors.remove(store.errors.lastWhere((e) => e.auto));
+        }
+      }
+      Future(() async {
+        notifyListeners();
+        await store.save();
+      }).catchError((_) {});
+    } finally {
+      _logging = false;
+    }
+  }
+
   Future<void> changed() async {
     notifyListeners();
     await store.save();

@@ -21,6 +21,15 @@ abiertos del CRTM, y lo demás lo apunta el propio conductor en su móvil.
 - **Consejos de ayuda**: cada pantalla enseña un consejo hasta que pulsas "Entendido".
   Se pueden volver a ver desde ⓘ.
 
+## Avisos de error
+
+Botón ⚠ arriba (con un número rojo si hay pendientes) o "Avisar de un error" en la ficha de
+cada parada. Cada aviso lleva tipo (parada, horario, recorrido, festivo, fallo de la app, otro),
+texto y estado (pendiente, ya avisado, resuelto). Se guarda en el móvil, se puede cambiar o
+borrar, y se comparte como texto (WhatsApp, correo…). Si la app falla, el fallo se apunta solo,
+con los datos técnicos, y si se repite sólo suma una vez más. Los avisos de una línea (no los
+automáticos) viajan también al exportar las notas.
+
 ## Líneas
 
 26 líneas que pasan por Getafe (`tool/lines.json`). Se cambia de línea tocando el título, arriba:
@@ -119,7 +128,7 @@ Requisitos: Flutter 3.50 (stable) y Android SDK.
 
 ```bash
 flutter pub get
-flutter test                 # 32 pruebas: GTFS, 26 líneas, detección de línea, calendario, festivos oficiales, GPX/desvíos, notas, datos dañados, arranque de la app
+flutter test                 # 36 pruebas: GTFS, 26 líneas, detección de línea, calendario, festivos oficiales, GPX/desvíos, notas, datos dañados, arranque de la app
 flutter build apk --release  # → build/app/outputs/flutter-apk/app-release.apk
 ```
 

@@ -4,6 +4,7 @@ import '../app_state.dart';
 import '../model/line.dart';
 import '../store/store.dart';
 import 'route_screen.dart';
+import 'errors_screen.dart';
 
 void showStopSheet(BuildContext context, StopData stop, PatternData pattern) {
   showModalBottomSheet(
@@ -74,6 +75,11 @@ class _StopSheet extends StatelessWidget {
             icon: const Icon(Icons.add_comment),
             label: const Text('Añadir nota'),
             onPressed: () => addNoteDialog(context, lat: stop.lat, lon: stop.lon, stopId: stop.id),
+          ),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.report_problem_outlined),
+            label: const Text('Avisar de un error'),
+            onPressed: () => editErrorDialog(context, stopId: stop.id),
           ),
           if (sup.isEmpty)
             OutlinedButton.icon(

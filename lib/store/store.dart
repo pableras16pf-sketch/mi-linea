@@ -47,6 +47,84 @@ const noteKinds = {
   'otro': 'Otro',
 };
 
+/// Aviso de error: algo que no cuadra en los datos (parada, horario,
+/// recorrido...) o un fallo de la propia app. Se guarda en el móvil y se
+/// puede cambiar, marcar como resuelto o borrar.
+class ErrorReport {
+  final String id;
+  String line;
+  String? stopId;
+  String kind;
+  String text;
+  String status; // pendiente | avisado | resuelto
+  final DateTime createdAt;
+  DateTime updatedAt;
+
+  /// true si lo apuntó la app sola al fallar; [detail] lleva los datos técnicos.
+  final bool auto;
+  final String detail;
+
+  /// Veces que se ha repetido (sólo los automáticos).
+  int count;
+
+  ErrorReport({
+    required this.id,
+    required this.line,
+    this.stopId,
+    required this.kind,
+    required this.text,
+    this.status = 'pendiente',
+    required this.createdAt,
+    DateTime? updatedAt,
+    this.auto = false,
+    this.detail = '',
+    this.count = 1,
+  }) : updatedAt = updatedAt ?? createdAt;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'line': line,
+        if (stopId != null) 'stopId': stopId,
+        'kind': kind,
+        'text': text,
+        'status': status,
+        'createdAt': createdAt.toIso8601String(),
+        'updatedAt': updatedAt.toIso8601String(),
+        if (auto) 'auto': true,
+        if (detail.isNotEmpty) 'detail': detail,
+        if (count > 1) 'count': count,
+      };
+
+  factory ErrorReport.fromJson(Map<String, dynamic> j) => ErrorReport(
+        id: j['id'],
+        line: j['line'] ?? '',
+        stopId: j['stopId'],
+        kind: errorKinds.containsKey(j['kind']) ? j['kind'] : 'otro',
+        text: j['text'] ?? '',
+        status: errorStatuses.containsKey(j['status']) ? j['status'] : 'pendiente',
+        createdAt: DateTime.parse(j['createdAt']),
+        updatedAt: j['updatedAt'] == null ? null : DateTime.parse(j['updatedAt']),
+        auto: j['auto'] == true,
+        detail: j['detail'] ?? '',
+        count: (j['count'] as num?)?.toInt() ?? 1,
+      );
+}
+
+const errorKinds = {
+  'parada': 'Parada (mal situada, no existe, nombre mal)',
+  'horario': 'Horario que no cuadra',
+  'recorrido': 'Recorrido distinto al real',
+  'festivo': 'Festivo o día sin servicio',
+  'app': 'Fallo de la app',
+  'otro': 'Otro',
+};
+
+const errorStatuses = {
+  'pendiente': 'Pendiente',
+  'avisado': 'Ya avisado',
+  'resuelto': 'Resuelto',
+};
+
 /// Parada suprimida temporalmente (la marca el conductor).
 class Suppression {
   final String stopId;
@@ -148,6 +226,9 @@ class AppStore {
   /// El GTFS del CRTM no trae festivos para la Pi2.
   Set<String> holidays = {};
 
+  /// Avisos de error, los más nuevos primero.
+  List<ErrorReport> errors = [];
+
   /// Si los datos guardados no se pudieron leer, el motivo (para avisar).
   String? loadError;
 
@@ -186,6 +267,7 @@ class AppStore {
     };
     tracks = [for (final e in j['tracks'] ?? const []) Track.fromJson(e)];
     holidays = {for (final d in j['holidays'] ?? const []) d as String};
+    errors = [for (final e in j['errors'] ?? const []) ErrorReport.fromJson(e)];
   }
 
   Map<String, dynamic> toJson() => {
@@ -195,6 +277,7 @@ class AppStore {
         'shifts': shifts.values.map((e) => e.toJson()).toList(),
         'tracks': tracks.map((e) => e.toJson()).toList(),
         'holidays': (holidays.toList()..sort()),
+        'errors': errors.map((e) => e.toJson()).toList(),
       };
 
   Future<void> save() async {
@@ -209,6 +292,10 @@ class AppStore {
         'notes': notes.where((n) => n.line == line).map((e) => e.toJson()).toList(),
         'suppressions': suppressions.map((e) => e.toJson()).toList(),
         'holidays': (holidays.toList()..sort()),
+        'errors': [
+          for (final e in errors)
+            if (!e.auto && e.line == line) e.toJson()
+        ],
       });
 
   /// Importa notas de un compañero sin duplicar (por id). Devuelve cuántas añade.
@@ -235,9 +322,34 @@ class AppStore {
     for (final d in j['holidays'] ?? const []) {
       if (d is String && RegExp(r'^\d{8}$').hasMatch(d)) holidays.add(d);
     }
+    final errIds = errors.map((e) => e.id).toSet();
+    for (final e in j['errors'] ?? const []) {
+      final r = ErrorReport.fromJson(e);
+      if (errIds.add(r.id)) {
+        errors.add(r);
+        added++;
+      }
+    }
+    errors.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return added;
   }
 }
 
 String newId() =>
     '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${Object().hashCode.toRadixString(36)}';
+
+/// Texto legible de los avisos, para mandarlo por WhatsApp o correo.
+String errorsAsText(List<ErrorReport> list, String Function(String? stopId) stopName) {
+  final b = StringBuffer('Avisos de error (Mi Línea)\n');
+  for (final e in list) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final d = e.createdAt;
+    b.writeln();
+    b.writeln('• ${errorKinds[e.kind]} · línea ${e.line} · ${two(d.day)}/${two(d.month)}/${d.year} '
+        '${two(d.hour)}:${two(d.minute)} · ${errorStatuses[e.status]}');
+    if (e.stopId != null) b.writeln('  Parada: ${stopName(e.stopId)}');
+    if (e.text.isNotEmpty) b.writeln('  ${e.text}');
+    if (e.count > 1) b.writeln('  Se ha repetido ${e.count} veces');
+  }
+  return b.toString();
+}
