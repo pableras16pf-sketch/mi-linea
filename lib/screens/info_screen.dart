@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_state.dart';
 import '../model/holidays.dart';
 import '../model/line.dart';
+import 'help_tip.dart';
 
 class InfoScreen extends StatefulWidget {
   const InfoScreen({super.key});
@@ -74,6 +75,18 @@ class _InfoScreenState extends State<InfoScreen> {
         }.join('; ')}.', style: const TextStyle(fontSize: 12)),
         if (app.store.holidays.isNotEmpty)
           Text('Marcados por ti: ${app.store.holidays.length}', style: const TextStyle(fontSize: 12)),
+        const Divider(height: 32),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.lightbulb_outline),
+          label: const Text('Volver a ver los consejos de ayuda'),
+          onPressed: () async {
+            await resetHelpTips();
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Los consejos saldrán otra vez en cada pantalla')));
+            }
+          },
+        ),
         const Divider(height: 32),
         InkWell(
           onTap: () => launchUrl(Uri.parse('https://www.crtm.es')),

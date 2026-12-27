@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import '../app_state.dart';
 import '../store/store.dart';
 import 'route_screen.dart';
+import 'help_tip.dart';
 
 class NotesScreen extends StatelessWidget {
   const NotesScreen({super.key});
@@ -22,6 +23,7 @@ class NotesScreen extends StatelessWidget {
     final sups = app.store.suppressions.where((s) => s.activeOn(today())).toList();
 
     return ListView(children: [
+      const HelpTip('notas'),
       Padding(
         padding: const EdgeInsets.all(12),
         child: Wrap(spacing: 8, runSpacing: 8, children: [

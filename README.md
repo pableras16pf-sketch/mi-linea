@@ -7,6 +7,20 @@ abiertos del CRTM, y lo demás lo apunta el propio conductor en su móvil.
 > **No usar mientras se conduce.** Está pensada para consultarla parado: en cabecera,
 > en el relevo o en regulación.
 
+## Recorrido, flechas y GPS
+
+- El recorrido lleva **flechas** con el sentido de la marcha y las paradas son puntos pequeños
+  (no tapan la línea al alejar el mapa).
+- Si el trazado del CRTM no pasa por alguna parada, ese tramo se une en recta y se pinta
+  **discontinuo**. Con los datos de 20261205 sólo le pasa a la variante Pi2 Carpetania–Los
+  Gavilanes (el CRTM publica ese trazado incompleto).
+- **GPS** (botón de abajo a la derecha): el mapa te sigue y un panel enseña la próxima parada,
+  a cuántos metros va, la siguiente, si está suprimida y si hay una nota tuya cerca. Funciona en
+  Android, iPhone y en la web (por https, pidiendo permiso de ubicación). Con la pantalla
+  apagada no sigue.
+- **Consejos de ayuda**: cada pantalla enseña un consejo hasta que pulsas "Entendido".
+  Se pueden volver a ver desde ⓘ.
+
 ## Líneas
 
 26 líneas que pasan por Getafe (`tool/lines.json`). Se cambia de línea tocando el título, arriba:
@@ -105,7 +119,7 @@ Requisitos: Flutter 3.50 (stable) y Android SDK.
 
 ```bash
 flutter pub get
-flutter test                 # 28 pruebas: GTFS, 26 líneas, detección de línea, calendario, festivos oficiales, GPX/desvíos, notas, datos dañados, arranque de la app
+flutter test                 # 32 pruebas: GTFS, 26 líneas, detección de línea, calendario, festivos oficiales, GPX/desvíos, notas, datos dañados, arranque de la app
 flutter build apk --release  # → build/app/outputs/flutter-apk/app-release.apk
 ```
 

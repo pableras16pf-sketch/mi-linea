@@ -1,0 +1,201 @@
+import 'dart:math' as math;
+
+import '../model/line.dart';
+import 'geo.dart';
+
+/// Un trozo del recorrido para pintar: [official] = sale del trazado del CRTM;
+/// si no, es una línea recta entre paradas porque el trazado oficial no pasa
+/// por ellas (el CRTM publica algunos trazados incompletos).
+class PathPiece {
+  final List<List<double>> points;
+  final bool official;
+  PathPiece(this.points, this.official);
+}
+
+/// Recorrido de un patrón listo para pintar, comparar y seguir por GPS.
+class RoutePath {
+  final List<PathPiece> pieces;
+
+  /// Todo el recorrido seguido, de la primera a la última parada.
+  final List<List<double>> points;
+
+  /// Distancia acumulada (m) en cada punto de [points].
+  final List<double> along;
+
+  /// Posición (m desde el inicio) de cada parada del patrón.
+  final List<double> stopAlong;
+
+  RoutePath._(this.pieces, this.points, this.along, this.stopAlong);
+
+  double get lengthM => along.isEmpty ? 0 : along.last;
+
+  /// % del recorrido que no tiene trazado oficial.
+  double get approxPct {
+    if (lengthM == 0) return 0;
+    var a = 0.0;
+    for (final p in pieces.where((p) => !p.official)) {
+      a += _len(p.points);
+    }
+    return 100 * a / lengthM;
+  }
+
+  bool get hasApprox => pieces.any((p) => !p.official);
+
+  /// Distancia "efectiva" de un punto al recorrido: a los tramos rectos
+  /// (sin trazado oficial) se les da [approxSlackM] metros de margen, porque
+  /// la calle real puede ir bastante separada de la recta.
+  double effectiveDistance(double lat, double lon, {double approxSlackM = 170}) {
+    var best = double.infinity;
+    for (final p in pieces) {
+      var d = distanceToPolylineM(lat, lon, p.points);
+      if (!p.official) d = math.max(0, d - approxSlackM);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  /// Proyecta un punto sobre el recorrido: (metros desde el inicio, distancia
+  /// al recorrido). Si se da [near], busca sólo entre [near]-300 m y [near]+3 km
+  /// para no saltar a otra pasada por la misma calle (ida y vuelta, lazos).
+  (double, double) project(double lat, double lon, {double? near}) {
+    var bestD = double.infinity, bestA = 0.0;
+    for (var i = 0; i < points.length - 1; i++) {
+      if (near != null && (along[i + 1] < near - 300 || along[i] > near + 3000)) continue;
+      final a = points[i], b = points[i + 1];
+      final d = distanceToSegmentM(lat, lon, a[0], a[1], b[0], b[1]);
+      if (d < bestD) {
+        bestD = d;
+        final seg = along[i + 1] - along[i];
+        final da = distanceM(a[0], a[1], lat, lon);
+        final t = seg == 0 ? 0.0 : (math.sqrt(math.max(0, da * da - d * d)) / seg).clamp(0.0, 1.0);
+        bestA = along[i] + t * seg;
+      }
+    }
+    return (bestA, bestD);
+  }
+
+  /// Flechas de sentido: (lat, lon, rumbo en radianes desde el norte).
+  List<(double, double, double)> arrows({double? everyM}) {
+    final step = everyM ?? math.max(250.0, lengthM / 40);
+    final out = <(double, double, double)>[];
+    var next = step / 2;
+    for (var i = 0; i < points.length - 1 && lengthM > 0; i++) {
+      while (next <= along[i + 1]) {
+        final seg = along[i + 1] - along[i];
+        if (seg <= 0) break;
+        final t = (next - along[i]) / seg;
+        final a = points[i], b = points[i + 1];
+        out.add((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, bearing(a, b)));
+        next += step;
+      }
+    }
+    return out;
+  }
+}
+
+double bearing(List<double> a, List<double> b) {
+  final dy = b[0] - a[0];
+  final dx = (b[1] - a[1]) * math.cos(a[0] * math.pi / 180);
+  return math.atan2(dx, dy);
+}
+
+double _len(List<List<double>> pts) {
+  var l = 0.0;
+  for (var i = 1; i < pts.length; i++) {
+    l += distanceM(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+  }
+  return l;
+}
+
+final _cache = Expando<RoutePath>();
+
+/// Recorrido de [p], calculado una vez y guardado.
+RoutePath routePathOf(PatternData p, Map<String, StopData> stopById) =>
+    _cache[p] ??= buildRoutePath(p, stopById);
+
+/// Junta el trazado oficial con las paradas: entre dos paradas usa el trozo
+/// del trazado que las une; si el trazado no pasa por alguna de las dos (a más
+/// de [anchorM]), las une en línea recta y lo marca como aproximado.
+RoutePath buildRoutePath(PatternData p, Map<String, StopData> stopById, {double anchorM = 60}) {
+  final shape = p.shape;
+  final stops = [for (final id in p.stops) if (stopById[id] != null) stopById[id]!];
+
+  // Anclar cada parada a un tramo del trazado (índice del segmento y punto
+  // proyectado), avanzando siempre hacia delante.
+  final seg = List<int?>.filled(stops.length, null);
+  final proj = List<List<double>?>.filled(stops.length, null);
+  var from = 0;
+  for (var s = 0; s < stops.length; s++) {
+    final st = stops[s];
+    int? hit;
+    var hitD = double.infinity;
+    for (var i = from; i < shape.length - 1; i++) {
+      final d = distanceToSegmentM(
+          st.lat, st.lon, shape[i][0], shape[i][1], shape[i + 1][0], shape[i + 1][1]);
+      if (d <= anchorM) {
+        if (d < hitD) {
+          hit = i;
+          hitD = d;
+        }
+      } else if (hit != null) {
+        break; // ya pasó el punto más cercano de esta pasada
+      }
+    }
+    if (hit != null) {
+      seg[s] = hit;
+      proj[s] = _projectOnSegment(st.lat, st.lon, shape[hit], shape[hit + 1]);
+      from = hit;
+    }
+  }
+
+  final pieces = <PathPiece>[];
+  final pts = <List<double>>[];
+  final stopIdx = <int>[0];
+  void add(List<List<double>> piece, bool official) {
+    if (pieces.isNotEmpty && pieces.last.official == official) {
+      pieces.last.points.addAll(piece.skip(1));
+    } else {
+      pieces.add(PathPiece([for (final q in piece) [q[0], q[1]]], official));
+    }
+    pts.addAll(pts.isEmpty ? piece : piece.skip(1));
+  }
+
+  for (var s = 0; s < stops.length - 1; s++) {
+    final a = stops[s], b = stops[s + 1];
+    final ia = seg[s], ib = seg[s + 1];
+    final straight = distanceM(a.lat, a.lon, b.lat, b.lon);
+    List<List<double>>? slice;
+    if (ia != null && ib != null && ib >= ia) {
+      slice = [proj[s]!, ...shape.sublist(ia + 1, ib + 1), proj[s + 1]!];
+      if (ib == ia) slice = [proj[s]!, proj[s + 1]!];
+      if (_len(slice) > straight * 4 + 800) slice = null;
+    }
+    add(
+        slice ??
+            [
+              [a.lat, a.lon],
+              [b.lat, b.lon]
+            ],
+        slice != null);
+    stopIdx.add(pts.length - 1);
+  }
+  if (pts.isEmpty && shape.length >= 2) add(shape, true);
+
+  final along = <double>[];
+  for (var i = 0; i < pts.length; i++) {
+    along.add(i == 0 ? 0 : along[i - 1] + distanceM(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]));
+  }
+  final r0 = RoutePath._(pieces, pts, along, [
+    for (var s = 0; s < stops.length; s++)
+      along.isEmpty ? 0.0 : along[stopIdx.length > s ? stopIdx[s] : along.length - 1]
+  ]);
+  return r0;
+}
+
+List<double> _projectOnSegment(double lat, double lon, List<double> a, List<double> b) {
+  final k = math.cos(lat * math.pi / 180);
+  final dx = (b[1] - a[1]) * k, dy = b[0] - a[0];
+  final len2 = dx * dx + dy * dy;
+  final t = len2 == 0 ? 0.0 : (((lon - a[1]) * k * dx + (lat - a[0]) * dy) / len2).clamp(0.0, 1.0);
+  return [a[0] + dy * t, a[1] + (b[1] - a[1]) * t];
+}

@@ -4,6 +4,7 @@ import '../app_state.dart';
 import '../model/holidays.dart';
 import '../model/line.dart';
 import '../store/store.dart';
+import 'help_tip.dart';
 
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key});
@@ -28,6 +29,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final shift = app.store.shifts[ymd(_day)];
 
     return Column(children: [
+      const HelpTip('horarios'),
       ListTile(
         leading: const Icon(Icons.calendar_month),
         title: Text('${weekdayNames[_day.weekday - 1]} ${fmtDate(_day)}'),

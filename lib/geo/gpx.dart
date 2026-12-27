@@ -2,6 +2,7 @@ import 'package:xml/xml.dart';
 
 import '../model/line.dart';
 import 'geo.dart';
+import 'route_path.dart';
 
 class TrackPoint {
   final double lat, lon;
@@ -137,7 +138,8 @@ TrackComparison compareTrack(Track track, LineData line,
   var bestOn = -1;
   List<double> bestDist = const [];
   for (final p in line.patterns) {
-    final d = [for (final t in pts) distanceToPolylineM(t.lat, t.lon, p.shape)];
+    final path = routePathOf(p, line.stopById);
+    final d = [for (final t in pts) path.effectiveDistance(t.lat, t.lon)];
     final on = d.where((x) => x <= toleranceM).length;
     if (on > bestOn) {
       bestOn = on;
@@ -171,10 +173,26 @@ TrackComparison compareTrack(Track track, LineData line,
 
   // Cobertura del trazado oficial.
   final trackLine = [for (final t in pts) [t.lat, t.lon]];
-  final shape = best.shape;
+  // Puntos del recorrido cada ~25 m; en tramos sin trazado oficial (rectas
+  // entre paradas) sólo cuentan las paradas, con más margen.
+  final path = routePathOf(best, line.stopById);
+  final check = <(List<double>, double)>[];
+  for (final pc in path.pieces) {
+    if (!pc.official) {
+      check.add((pc.points.first, toleranceM + 170));
+      continue;
+    }
+    for (var i = 0; i < pc.points.length - 1; i++) {
+      final a = pc.points[i], b = pc.points[i + 1];
+      final n = (distanceM(a[0], a[1], b[0], b[1]) / 25).ceil().clamp(1, 1000);
+      for (var j = 0; j < n; j++) {
+        check.add(([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n], toleranceM));
+      }
+    }
+  }
   var covered = 0;
-  for (final s in shape) {
-    if (distanceToPolylineM(s[0], s[1], trackLine) <= toleranceM) covered++;
+  for (final (q, tol) in check) {
+    if (distanceToPolylineM(q[0], q[1], trackLine) <= tol) covered++;
   }
 
   // Paso por paradas (la grabación avanza; buscamos cada parada en orden).
@@ -202,7 +220,7 @@ TrackComparison compareTrack(Track track, LineData line,
 
   return TrackComparison(
     onRoutePct: 100 * bestOn / pts.length,
-    coveragePct: shape.isEmpty ? 0 : 100 * covered / shape.length,
+    coveragePct: check.isEmpty ? 0 : 100 * covered / check.length,
     offRoute: segs,
     passages: passages,
     pattern: best,

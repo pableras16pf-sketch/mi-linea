@@ -3,6 +3,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../geo/route_path.dart';
+
 /// Mapa base con teselas de OpenStreetMap y su atribución obligatoria.
 class BaseMap extends StatelessWidget {
   final List<LatLng> fitPoints;
@@ -12,17 +14,29 @@ class BaseMap extends StatelessWidget {
   /// Dentro de una página que se desplaza: el mapa se mueve y se amplía con
   /// dos dedos, y con un dedo se desplaza la página.
   final bool insideScroll;
+  final MapController? controller;
+
+  /// Se llama cuando el conductor mueve el mapa con el dedo.
+  final VoidCallback? onUserMove;
   const BaseMap(
       {super.key,
       required this.fitPoints,
       required this.layers,
       this.onLongPress,
-      this.insideScroll = false});
+      this.insideScroll = false,
+      this.controller,
+      this.onUserMove});
 
   @override
   Widget build(BuildContext context) {
     return FlutterMap(
+      mapController: controller,
       options: MapOptions(
+        onPositionChanged: onUserMove == null
+            ? null
+            : (_, hasGesture) {
+                if (hasGesture) onUserMove!();
+              },
         initialCameraFit: fitPoints.length >= 2
             ? CameraFit.bounds(
                 bounds: LatLngBounds.fromPoints(fitPoints),
@@ -52,3 +66,46 @@ class BaseMap extends StatelessWidget {
     );
   }
 }
+
+/// Capas para pintar un recorrido: tramos oficiales en continuo, tramos sin
+/// trazado oficial en discontinuo y flechas con el sentido de la marcha.
+List<Widget> routeLayers(RoutePath path, Color color, {double width = 5, bool arrows = true}) => [
+      PolylineLayer(polylines: [
+        for (final pc in path.pieces)
+          Polyline(
+            points: [for (final p in pc.points) LatLng(p[0], p[1])],
+            strokeWidth: width,
+            color: color,
+            pattern: pc.official
+                ? const StrokePattern.solid()
+                : StrokePattern.dashed(segments: [width * 3, width * 2]),
+          ),
+      ]),
+      if (arrows)
+        MarkerLayer(markers: [
+          for (final (lat, lon, rad) in path.arrows())
+            Marker(
+              point: LatLng(lat, lon),
+              width: 22,
+              height: 22,
+              child: IgnorePointer(
+                child: Transform.rotate(
+                  angle: rad,
+                  child: Icon(Icons.navigation,
+                      size: 20, color: Colors.white, shadows: [Shadow(color: color, blurRadius: 3)]),
+                ),
+              ),
+            ),
+        ]),
+    ];
+
+/// Punto de parada pequeño (no tapa el recorrido al alejar el mapa).
+Widget stopDot({required Color color, bool suppressed = false, bool head = false}) => Container(
+      decoration: BoxDecoration(
+        color: suppressed ? Colors.red : Colors.white,
+        shape: BoxShape.circle,
+        border: Border.all(color: suppressed ? Colors.white : color, width: head ? 4 : 3),
+        boxShadow: const [BoxShadow(blurRadius: 2, color: Colors.black54)],
+      ),
+      child: suppressed ? const Icon(Icons.close, size: 10, color: Colors.white) : null,
+    );

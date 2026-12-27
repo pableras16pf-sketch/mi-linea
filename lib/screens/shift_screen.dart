@@ -4,6 +4,7 @@ import '../app_state.dart';
 import '../model/line.dart';
 import '../store/store.dart';
 import 'schedule_screen.dart';
+import 'help_tip.dart';
 
 /// "Mi turno": lo apunta el propio conductor. La app no usa datos de la empresa.
 class ShiftScreen extends StatefulWidget {
@@ -78,6 +79,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
     items.sort((a, b) => a.$1.compareTo(b.$1));
 
     return ListView(children: [
+      const HelpTip('turno'),
       ListTile(
         leading: const Icon(Icons.calendar_month),
         title: Text('Turno del ${weekdayNames[_day.weekday - 1]} ${fmtDate(_day)}'),

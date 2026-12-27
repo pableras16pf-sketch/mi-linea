@@ -8,9 +8,11 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../geo/detect.dart';
 import '../geo/gpx.dart';
+import '../geo/route_path.dart';
 import '../model/line.dart';
 import '../store/store.dart';
 import 'line_map.dart';
+import 'help_tip.dart';
 
 /// Rutas grabadas por compañeros (GPX exportado de Wikiloc u otra app de GPS).
 /// Se importan a mano, una a una: la app no se conecta a Wikiloc.
@@ -23,6 +25,7 @@ class TracksScreen extends StatelessWidget {
     final tracks = [...app.store.tracks]
       ..sort((a, b) => (b.recordedAt ?? b.importedAt).compareTo(a.recordedAt ?? a.importedAt));
     return ListView(children: [
+      const HelpTip('gpx'),
       const Padding(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
         child: Text('Importa el GPX de una ruta grabada (por ejemplo, exportado desde '
@@ -215,12 +218,8 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
           height: 320,
           child: BaseMap(fitPoints: pts, insideScroll: true, layers: [
             if (pattern != null)
-              PolylineLayer(polylines: [
-                Polyline(
-                    points: [for (final p in pattern.shape) LatLng(p[0], p[1])],
-                    strokeWidth: 7,
-                    color: Colors.red.withValues(alpha: 0.75)),
-              ]),
+              ...routeLayers(routePathOf(pattern, line.stopById), Colors.red.withValues(alpha: 0.75),
+                  width: 7, arrows: false),
             PolylineLayer(polylines: [
               Polyline(points: pts, strokeWidth: 3, color: Colors.lightGreenAccent),
               for (final s in cmp.offRoute)
