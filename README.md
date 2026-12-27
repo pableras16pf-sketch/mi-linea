@@ -1,0 +1,109 @@
+# Mi Línea — app para conductores de línea (primera versión: Pi2 Getafe)
+
+App Android (y luego iPhone, con el mismo código) para el **conductor**, no para el viajero.
+Funciona sin servidor y sin datos de empresa: los horarios y recorridos salen de los datos
+abiertos del CRTM, y lo demás lo apunta el propio conductor en su móvil.
+
+> **No usar mientras se conduce.** Está pensada para consultarla parado: en cabecera,
+> en el relevo o en regulación.
+
+## Qué hace (v1)
+
+| Pestaña | Qué tiene |
+|---|---|
+| **Recorrido** | Mapa con el trazado oficial y las paradas, o lista parada a parada (cabeceras en negrita). Los dos recorridos de la Pi2: *San Marcos–El Lomo–Carpetania* y *Carpetania–Los Gavilanes*. Al tocar una parada: próximos pasos de hoy, notas, y botón para marcarla **suprimida** (motivo y fecha de fin). Mantener pulsado el mapa → nota en ese punto. |
+| **Horarios** | Salidas del día elegido, con la próxima resaltada. Al tocar una salida: horas en cada parada y "Añadir a mi turno". Avisa de que el GTFS no trae festivos para esta línea. |
+| **Mi turno** | Tus salidas y relevos del día, cuenta atrás hasta la próxima salida y **minutos de regulación** entre una vuelta y la siguiente (en naranja si quedan menos de 3). Lo apuntas tú, la app no lee datos de Avanza. |
+| **Notas** | Notas por tipo (atasco, giro complicado, no cabe el autobús, aviso). **Pasar a un compañero**: genera un archivo `.json` para mandarlo por WhatsApp o correo; el compañero lo importa sin que se dupliquen las notas. |
+| **Rutas GPX** | Importa una ruta grabada (por ejemplo, **exportada de Wikiloc**) y la compara con el recorrido oficial (ver abajo). |
+| **ⓘ Datos** | Versión de los datos, fecha hasta la que valen los horarios, botón **Actualizar datos del CRTM**, "Powered by CRTM" y avisos legales. |
+
+## Rutas de Wikiloc: cómo se usan
+
+La app **no se conecta a Wikiloc** ni descarga nada de allí. El conductor exporta el GPX de su
+propia ruta, o de una que un compañero le pase, y lo importa con el botón **Importar GPX**. La app:
+
+1. Busca a cuál de los recorridos oficiales se parece más.
+2. Te dice qué parte de la grabación va por el trazado oficial y qué parte del trazado cubre.
+3. Marca en **naranja los tramos donde la grabación se separa** más de 35 m durante más de
+   120 m. Puede ser un desvío por obras, un recorrido antiguo que ya cambió o un fallo del GPS.
+4. Si la grabación tiene horas, calcula **cuánto se tardó entre paradas comparado con el
+   horario**. Sirve para ver dónde se pierde tiempo ("+4 min").
+5. Si la ruta tiene más de 6 meses, avisa de que el recorrido puede haber cambiado.
+
+Así las rutas antiguas siguen siendo útiles: no se usan como recorrido (manda siempre el
+trazado oficial del CRTM), pero sirven de pista sobre desvíos, tiempos reales y tramos
+problemáticos. De ahí se pueden sacar notas.
+
+Sobre las condiciones de Wikiloc: no he podido leerlas enteras (la web bloquea la lectura
+automática). Lo que sí aparece en resúmenes de búsqueda: uso sólo personal y doméstico, y
+prohibición de descargas masivas y de redistribuir contenido. Por eso la app sólo admite
+importar a mano, ruta a ruta, y conviene que cada conductor importe **sus propias rutas** o
+las que un compañero le dé directamente. Nada de descargar en bloque rutas de otros usuarios.
+
+## Datos
+
+- Fuente: Portal de Datos Abiertos del CRTM (datos.crtm.es), conjunto *GTFS Red de Autobuses
+  Urbanos* (la Pi2 aparece como `9__PI2__065_`). Licencia: https://www.crtm.es/licencia-de-uso
+  (permite uso comercial; obliga a poner "Powered by CRTM" con enlace y a mantener los datos
+  actualizados; prohíbe dar a entender que el CRTM respalda la app). El CRTM avisa de que son
+  "datos parciales".
+- Los datos que van dentro de la app: `assets/lines/PI2.json` (versión 20261205, horarios
+  hasta 31/12/2027). La Pi2 sólo tiene servicio de lunes a viernes.
+- Mapas: teselas de OpenStreetMap. Su política limita el uso intensivo por apps. Para un
+  grupo pequeño de conductores vale; si la app crece, hay que pasar a un proveedor de mapas
+  propio o de pago.
+
+### Regenerar los datos o añadir otra línea
+
+```bash
+dart run tool/build_line.dart PI2                 # descarga el GTFS de urbanos y genera assets/lines/PI2.json
+dart run tool/build_line.dart PI2 --zip gtfs.zip  # con un zip ya descargado
+dart run tool/build_line.dart 442 --interurbanos  # línea interurbana
+```
+
+El mismo código (`lib/gtfs/`) lo usa el botón "Actualizar datos del CRTM" de la app.
+De momento la app arranca siempre con la Pi2 (`defaultLine` en `lib/app_state.dart`).
+
+## Compilar
+
+Requisitos: Flutter 3.50 (stable) y Android SDK.
+
+```bash
+flutter pub get
+flutter test                 # 15 pruebas: GTFS, calendario, GPX/desvíos, notas, arranque de la app
+flutter build apk --release  # → build/app/outputs/flutter-apk/app-release.apk
+```
+
+El APK de release va firmado con la clave de depuración: vale para instalarlo a mano en el
+móvil ("instalar apps desconocidas"). Para Google Play hace falta una clave propia
+(`android/key.properties`) y una cuenta de desarrollador de Google Play (pago único).
+
+## iPhone
+
+El código es el mismo (Flutter). Hace falta:
+1. Un Mac con Xcode, o un servicio de compilación en la nube (Codemagic, GitHub Actions con macOS).
+2. Cuenta Apple Developer (cuota anual).
+3. `flutter build ipa` → subir a TestFlight para probarla con compañeros → App Store.
+
+No hay que tocar la lógica. Como mucho, iconos y textos de permisos.
+
+## Estructura
+
+```
+lib/gtfs/      lectura del GTFS y descarga desde el CRTM (Dart puro)
+lib/model/     modelo de línea: paradas, recorridos, calendario, expediciones
+lib/geo/       distancias, lectura de GPX y comparación con el recorrido oficial
+lib/store/     notas, supresiones, turno y rutas: un JSON en el móvil
+lib/screens/   pantallas
+tool/          script para generar los datos de una línea
+assets/lines/  datos de línea ya preparados
+```
+
+## Pendiente (siguientes fases)
+
+- Avisos compartidos en directo entre conductores (necesita servidor, moderación y caducidad).
+- Selector de línea en la app (el código ya admite cualquier línea del GTFS).
+- Mapa sin conexión (descargar teselas de la zona).
+- Interurbanos: incidencias de la DGT (NAP, DATEX II) para A-4, M-40, M-45...
+- Tiempo real: sólo si el CRTM lo publica como dato abierto (hoy no aparece en su portal).

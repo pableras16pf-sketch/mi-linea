@@ -1,0 +1,92 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../app_state.dart';
+import '../model/line.dart';
+
+class InfoScreen extends StatefulWidget {
+  const InfoScreen({super.key});
+  @override
+  State<InfoScreen> createState() => _InfoScreenState();
+}
+
+class _InfoScreenState extends State<InfoScreen> {
+  var _busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final line = app.line;
+    final last = line.lastServiceDate;
+    final expired = last.isNotEmpty && ymd(today()).compareTo(last) > 0;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Datos y avisos')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        const Card(
+          color: Color(0xFF5C1A1A),
+          child: Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('No uses la app mientras conduces. Consúltala parado: '
+                'en cabecera, en el relevo o en regulación.',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text('Línea ${line.shortName}', style: Theme.of(context).textTheme.titleLarge),
+        Text(line.longName),
+        const SizedBox(height: 12),
+        Text('Versión de los datos: ${line.meta.feedVersion}'),
+        Text('Generados: ${line.meta.generatedAt.split('T').first}'),
+        Text('Horarios válidos hasta: ${_fmtYmd(last)}',
+            style: TextStyle(color: expired ? Colors.red : null)),
+        if (expired) const Text('Los horarios han caducado: actualiza los datos.', style: TextStyle(color: Colors.red)),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          icon: _busy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.cloud_download),
+          label: const Text('Actualizar datos del CRTM'),
+          onPressed: _busy ? null : () => _refresh(context),
+        ),
+        const SizedBox(height: 4),
+        const Text('Descarga unos 9 MB. Mejor con wifi.', style: TextStyle(fontSize: 12)),
+        const Divider(height: 32),
+        InkWell(
+          onTap: () => launchUrl(Uri.parse('https://www.crtm.es')),
+          child: const Text('Powered by CRTM',
+              style: TextStyle(decoration: TextDecoration.underline, fontSize: 18)),
+        ),
+        const SizedBox(height: 8),
+        const Text('Datos de horarios, paradas y recorridos: Consorcio Regional de Transportes '
+            'de Madrid, Portal de Datos Abiertos (GTFS Red de Autobuses Urbanos), procesados '
+            'por esta app. El CRTM avisa de que son datos parciales y no garantiza su exactitud.\n\n'
+            'Esta app no es oficial: no está hecha ni respaldada por el CRTM ni por ninguna '
+            'empresa operadora.\n\n'
+            'Mapas: © colaboradores de OpenStreetMap.\n\n'
+            'Notas, turnos, paradas suprimidas y rutas GPX se guardan sólo en este móvil.'),
+        TextButton(
+          onPressed: () => launchUrl(Uri.parse('https://www.crtm.es/licencia-de-uso')),
+          child: const Text('Licencia de uso de los datos del CRTM'),
+        ),
+      ]),
+    );
+  }
+
+  String _fmtYmd(String s) =>
+      s.length == 8 ? '${s.substring(6)}/${s.substring(4, 6)}/${s.substring(0, 4)}' : '—';
+
+  Future<void> _refresh(BuildContext context) async {
+    final app = AppScope.of(context);
+    setState(() => _busy = true);
+    String msg;
+    try {
+      await app.refreshFromCrtm();
+      msg = 'Datos actualizados (versión ${app.line.meta.feedVersion})';
+    } catch (e) {
+      msg = 'No se pudo actualizar: $e';
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+}
