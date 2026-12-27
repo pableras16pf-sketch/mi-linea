@@ -213,13 +213,13 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
       body: ListView(children: [
         SizedBox(
           height: 320,
-          child: BaseMap(fitPoints: pts, layers: [
+          child: BaseMap(fitPoints: pts, insideScroll: true, layers: [
             if (pattern != null)
               PolylineLayer(polylines: [
                 Polyline(
                     points: [for (final p in pattern.shape) LatLng(p[0], p[1])],
                     strokeWidth: 7,
-                    color: lineColor(line).withValues(alpha: 0.6)),
+                    color: Colors.red.withValues(alpha: 0.75)),
               ]),
             PolylineLayer(polylines: [
               Polyline(points: pts, strokeWidth: 3, color: Colors.lightGreenAccent),
@@ -230,7 +230,8 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
         ),
         const Padding(
           padding: EdgeInsets.all(8),
-          child: Text('Rojo: recorrido oficial CRTM · Verde: ruta grabada · Naranja: tramos donde se separa'),
+          child: Text('Rojo: recorrido oficial CRTM · Verde: ruta grabada · Naranja: tramos donde se separa.\n'
+              'Mueve o amplía el mapa con dos dedos.'),
         ),
         if (ageDays != null && ageDays > 180)
           Card(

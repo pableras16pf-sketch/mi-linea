@@ -8,7 +8,16 @@ class BaseMap extends StatelessWidget {
   final List<LatLng> fitPoints;
   final List<Widget> layers;
   final void Function(LatLng)? onLongPress;
-  const BaseMap({super.key, required this.fitPoints, required this.layers, this.onLongPress});
+
+  /// Dentro de una página que se desplaza: el mapa se mueve y se amplía con
+  /// dos dedos, y con un dedo se desplaza la página.
+  final bool insideScroll;
+  const BaseMap(
+      {super.key,
+      required this.fitPoints,
+      required this.layers,
+      this.onLongPress,
+      this.insideScroll = false});
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +31,12 @@ class BaseMap extends StatelessWidget {
         initialCenter: fitPoints.isNotEmpty ? fitPoints.first : const LatLng(40.305, -3.73),
         initialZoom: 14,
         onLongPress: onLongPress == null ? null : (_, p) => onLongPress!(p),
+        interactionOptions: insideScroll
+            ? const InteractionOptions(
+                flags: InteractiveFlag.pinchZoom |
+                    InteractiveFlag.pinchMove |
+                    InteractiveFlag.doubleTapZoom)
+            : const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
       ),
       children: [
         TileLayer(
