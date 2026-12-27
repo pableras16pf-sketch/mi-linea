@@ -115,10 +115,7 @@ class _RouteScreenState extends State<RouteScreen> {
               for (final p in line.patterns)
                 DropdownMenuItem(
                     value: p.id,
-                    child: Text(
-                        '${line.stopById[p.stops.first]?.name ?? ''} → ${line.stopById[p.stops.last]?.name ?? ''} '
-                        '(${p.stops.length})',
-                        overflow: TextOverflow.ellipsis)),
+                    child: Text(patternLabel(line, p), overflow: TextOverflow.ellipsis)),
             ],
             onChanged: (v) => setState(() => _patternId = v),
           ),
@@ -324,6 +321,16 @@ class _RouteScreenState extends State<RouteScreen> {
       ),
     );
   }
+}
+
+/// Nombre de una variante: el rótulo del CRTM y, si empieza y acaba en sitios
+/// distintos, de dónde a dónde va.
+String patternLabel(LineData line, PatternData p) {
+  final a = line.stopById[p.stops.first]?.name ?? '';
+  final b = line.stopById[p.stops.last]?.name ?? '';
+  final name = p.name.replaceFirst(RegExp('^${RegExp.escape(line.shortName)}\\s+', caseSensitive: false), '');
+  final route = a == b ? 'circular' : '$a → $b';
+  return '${name.isEmpty ? route : '$name · $route'} (${p.stops.length} paradas)';
 }
 
 String _m(double m) => m < 1000 ? '${(m / 10).round() * 10} m' : '${(m / 1000).toStringAsFixed(1)} km';
