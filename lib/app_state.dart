@@ -16,23 +16,31 @@ const defaultLine = 'PI2';
 class AppState extends ChangeNotifier {
   LineData line;
   final AppStore store;
-  AppState(this.line, this.store);
+
+  /// Avisos de arranque (datos dañados, etc.) que la app enseña arriba.
+  final List<String> warnings;
+  AppState(this.line, this.store, {List<String>? warnings})
+      : warnings = warnings ?? [if (store.loadError != null) store.loadError!];
 
   static Future<AppState> load() async {
     final store = await AppStore.open();
-    final line = await _loadLine(defaultLine);
-    return AppState(line, store);
+    final warnings = <String>[if (store.loadError != null) store.loadError!];
+    final line = await _loadLine(defaultLine, warnings);
+    return AppState(line, store, warnings: warnings);
   }
 
   static String _key(String short) => 'linea_datos_$short';
 
   /// Usa la versión descargada si existe; si no, la que viene con la app.
-  static Future<LineData> _loadLine(String short) async {
+  static Future<LineData> _loadLine(String short, List<String> warnings) async {
     final saved = (await SharedPreferences.getInstance()).getString(_key(short));
     if (saved != null) {
       try {
         return LineData.fromJson(jsonDecode(saved));
-      } catch (_) {/* cae a la de la app */}
+      } catch (e) {
+        warnings.add('Los horarios descargados no se pudieron leer ($e). '
+            'Se usan los que trae la app: actualízalos desde ⓘ.');
+      }
     }
     final txt = await rootBundle.loadString('assets/lines/$short.json');
     return LineData.fromJson(jsonDecode(txt));
@@ -54,6 +62,16 @@ class AppState extends ChangeNotifier {
   Future<void> changed() async {
     notifyListeners();
     await store.save();
+  }
+
+  bool isHoliday(DateTime day) => store.holidays.contains(ymd(day));
+
+  /// Expediciones del día, sin servicio si el conductor lo marcó festivo.
+  List<TripData> tripsOn(DateTime day) => isHoliday(day) ? const [] : line.tripsOn(day);
+
+  Future<void> setHoliday(DateTime day, bool value) {
+    value ? store.holidays.add(ymd(day)) : store.holidays.remove(ymd(day));
+    return changed();
   }
 
   bool isSuppressed(String stopId, DateTime day) =>

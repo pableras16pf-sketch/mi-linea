@@ -108,6 +108,10 @@ class Relief {
 abstract class StoreBackend {
   Future<String?> read();
   Future<void> write(String data);
+
+  /// Guarda aparte una copia de datos que no se han podido leer, para no
+  /// perderlos al sobrescribir.
+  Future<void> writeBackup(String data);
 }
 
 class PrefsBackend implements StoreBackend {
@@ -117,6 +121,9 @@ class PrefsBackend implements StoreBackend {
   @override
   Future<void> write(String data) async =>
       (await SharedPreferences.getInstance()).setString(key, data);
+  @override
+  Future<void> writeBackup(String data) async => (await SharedPreferences.getInstance())
+      .setString('${key}_danado_${DateTime.now().millisecondsSinceEpoch}', data);
 }
 
 class MemoryBackend implements StoreBackend {
@@ -125,6 +132,9 @@ class MemoryBackend implements StoreBackend {
   Future<String?> read() async => data;
   @override
   Future<void> write(String d) async => data = d;
+  String? backup;
+  @override
+  Future<void> writeBackup(String d) async => backup = d;
 }
 
 /// Todo lo que el conductor guarda en su móvil. Un único JSON, sin servidor.
@@ -133,6 +143,13 @@ class AppStore {
   List<Suppression> suppressions = [];
   Map<String, Shift> shifts = {}; // por fecha
   List<Track> tracks = [];
+
+  /// Días que el conductor marca como festivos (yyyymmdd): sin servicio.
+  /// El GTFS del CRTM no trae festivos para la Pi2.
+  Set<String> holidays = {};
+
+  /// Si los datos guardados no se pudieron leer, el motivo (para avisar).
+  String? loadError;
 
   StoreBackend? _backend;
 
@@ -143,9 +160,18 @@ class AppStore {
     if (txt != null && txt.isNotEmpty) {
       try {
         s._load(jsonDecode(txt));
-      } catch (_) {
-        // Datos dañados: se empieza de cero sin borrar lo guardado hasta el
-        // próximo cambio.
+      } catch (e) {
+        // Datos dañados: se guarda una copia aparte ANTES de que el próximo
+        // cambio los sobrescriba, y se avisa al conductor.
+        s._load(const {});
+        try {
+          await b.writeBackup(txt);
+          s.loadError = 'No se pudieron leer tus datos guardados ($e). '
+              'Se ha guardado una copia aparte y la app empieza de cero.';
+        } catch (e2) {
+          s.loadError = 'No se pudieron leer tus datos guardados ($e) ni hacer '
+              'una copia ($e2). Si haces cambios, se sobrescribirán.';
+        }
       }
     }
     return s;
@@ -159,6 +185,7 @@ class AppStore {
         (e['date'] as String): Shift.fromJson(e)
     };
     tracks = [for (final e in j['tracks'] ?? const []) Track.fromJson(e)];
+    holidays = {for (final d in j['holidays'] ?? const []) d as String};
   }
 
   Map<String, dynamic> toJson() => {
@@ -167,19 +194,21 @@ class AppStore {
         'suppressions': suppressions.map((e) => e.toJson()).toList(),
         'shifts': shifts.values.map((e) => e.toJson()).toList(),
         'tracks': tracks.map((e) => e.toJson()).toList(),
+        'holidays': (holidays.toList()..sort()),
       };
 
   Future<void> save() async {
     await _backend?.write(jsonEncode(toJson()));
   }
 
-  /// Paquete para compartir con un compañero: notas y supresiones de una línea.
+  /// Paquete para compartir con un compañero: notas, supresiones y festivos.
   String exportNotes(String line) => const JsonEncoder.withIndent(' ').convert({
         'tipo': 'notas_linea_conductor',
         'version': 1,
         'linea': line,
         'notes': notes.where((n) => n.line == line).map((e) => e.toJson()).toList(),
         'suppressions': suppressions.map((e) => e.toJson()).toList(),
+        'holidays': (holidays.toList()..sort()),
       });
 
   /// Importa notas de un compañero sin duplicar (por id). Devuelve cuántas añade.
@@ -202,6 +231,9 @@ class AppStore {
       final dup = suppressions.any((x) =>
           x.stopId == s.stopId && x.from == s.from && x.until == s.until);
       if (!dup) suppressions.add(s);
+    }
+    for (final d in j['holidays'] ?? const []) {
+      if (d is String && RegExp(r'^\d{8}$').hasMatch(d)) holidays.add(d);
     }
     return added;
   }

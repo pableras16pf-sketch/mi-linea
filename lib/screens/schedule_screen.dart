@@ -12,13 +12,15 @@ class ScheduleScreen extends StatefulWidget {
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
   DateTime _day = today();
+  var _showAnyway = false; // ver el horario aunque el día esté marcado festivo
   final _scroll = ScrollController();
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final line = app.line;
-    final trips = line.tripsOn(_day);
+    final holiday = app.isHoliday(_day);
+    final trips = holiday && _showAnyway ? line.tripsOn(_day) : app.tripsOn(_day);
     final isToday = _day == today();
     final now = nowSecs();
     final nextIdx = isToday ? trips.indexWhere((t) => t.departure >= now) : -1;
@@ -38,31 +40,73 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 initialDate: _day,
                 firstDate: today().subtract(const Duration(days: 30)),
                 lastDate: today().add(const Duration(days: 400)));
-            if (d != null) setState(() => _day = d);
+            if (d != null) {
+              setState(() {
+                _day = d;
+                _showAnyway = false;
+              });
+            }
           },
         ),
       ),
-      if (!line.hasHolidayExceptions)
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: Text('Ojo: los datos del CRTM no traen festivos para esta línea. '
-              'En festivo confirma el servicio con la empresa.',
-              style: TextStyle(color: Colors.amber)),
+      if (holiday)
+        Card(
+          margin: const EdgeInsets.symmetric(horizontal: 12),
+          color: Colors.amber.shade900,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_showAnyway
+                  ? 'Festivo marcado. Abajo, el horario normal de este día de la semana.'
+                  : 'Festivo marcado: sin servicio.'),
+              Wrap(spacing: 8, children: [
+                TextButton(
+                  onPressed: () => setState(() => _showAnyway = !_showAnyway),
+                  child: Text(_showAnyway ? 'Ocultar horario' : 'Ver horario igualmente'),
+                ),
+                TextButton(
+                  onPressed: () {
+                    _showAnyway = false;
+                    app.setHoliday(_day, false);
+                  },
+                  child: const Text('Quitar festivo'),
+                ),
+              ]),
+            ]),
+          ),
+        )
+      else if (!line.hasHolidayExceptions)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(children: [
+            const Expanded(
+              child: Text('Los datos del CRTM no traen festivos para esta línea. '
+                  'Márcalos tú.',
+                  style: TextStyle(color: Colors.amber)),
+            ),
+            TextButton(
+              onPressed: () => app.setHoliday(_day, true),
+              child: const Text('Marcar festivo'),
+            ),
+          ]),
         ),
       const Divider(),
       Expanded(
         child: trips.isEmpty
             ? Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Text('No hay servicio programado este día.'),
+                  Text(holiday ? 'Festivo: sin servicio.' : 'No hay servicio programado este día.'),
                   const SizedBox(height: 12),
                   FilledButton.tonal(
                     child: const Text('Ir al próximo día con servicio'),
                     onPressed: () {
                       for (var i = 1; i <= 60; i++) {
                         final d = _day.add(Duration(days: i));
-                        if (line.tripsOn(d).isNotEmpty) {
-                          setState(() => _day = d);
+                        if (app.tripsOn(d).isNotEmpty) {
+                          setState(() {
+                            _day = d;
+                            _showAnyway = false;
+                          });
                           return;
                         }
                       }

@@ -22,11 +22,10 @@ class _StopSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final line = app.line;
     final day = today();
     final now = nowSecs();
     final idxs = [for (var i = 0; i < pattern.stops.length; i++) if (pattern.stops[i] == stop.id) i];
-    final times = <int>{for (final i in idxs) ...passTimesAt(line, pattern, i, day)}.toList()..sort();
+    final times = <int>{for (final i in idxs) ...passTimesAt(app, pattern, i, day)}.toList()..sort();
     final next = times.where((t) => t >= now).take(6).toList();
     final sup = app.store.suppressions.where((s) => s.stopId == stop.id && s.activeOn(day)).toList();
     final notes = app.store.notes.where((n) => n.stopId == stop.id).toList();
@@ -52,7 +51,12 @@ class _StopSheet extends StatelessWidget {
           ),
         Text('Próximos pasos hoy (horario teórico)', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 4),
-        Text(next.isEmpty ? 'No hay más pasos hoy en este recorrido.' : next.map(hhmm).join('   '),
+        Text(
+            app.isHoliday(day)
+                ? 'Hoy está marcado como festivo: sin servicio.'
+                : next.isEmpty
+                    ? 'No hay más pasos hoy en este recorrido.'
+                    : next.map(hhmm).join('   '),
             style: Theme.of(context).textTheme.headlineSmall),
         const Divider(height: 24),
         Text('Notas', style: Theme.of(context).textTheme.titleSmall),

@@ -92,7 +92,14 @@ class _ShiftScreenState extends State<ShiftScreen> {
           },
         ),
       ),
-      if (next != null)
+      if (app.isHoliday(_day) && trips.isNotEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: Text('Este día está marcado como festivo y tienes salidas apuntadas: '
+              'revisa el turno.',
+              style: TextStyle(color: Colors.amber)),
+        ),
+      if (next != null && !app.isHoliday(_day))
         Card(
           margin: const EdgeInsets.all(12),
           child: ListTile(

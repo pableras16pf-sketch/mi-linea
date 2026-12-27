@@ -153,7 +153,7 @@ void showNoteDialog(BuildContext context, Note n) {
 }
 
 /// Horas de paso de hoy por la parada en la posición [idx] del patrón.
-List<int> passTimesAt(LineData line, PatternData p, int idx, DateTime day) => [
-      for (final t in line.tripsOn(day))
+List<int> passTimesAt(AppState app, PatternData p, int idx, DateTime day) => [
+      for (final t in app.tripsOn(day))
         if (t.pattern == p.id && idx < t.times.length) t.times[idx]
     ];

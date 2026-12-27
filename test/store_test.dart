@@ -36,4 +36,29 @@ void main() {
     expect(b.notes.single.text, 'No cabe');
     expect(() => b.importNotes('{"tipo":"otra"}'), throwsFormatException);
   });
+
+  test('datos dañados: se guarda copia y se avisa, no se pierden en silencio', () async {
+    final backend = MemoryBackend()..data = '{"notes": [ roto';
+    final s = await AppStore.open(backend: backend);
+    expect(s.loadError, isNotNull);
+    expect(backend.backup, '{"notes": [ roto');
+    expect(s.notes, isEmpty);
+    await s.save(); // sobrescribe, pero la copia sigue
+    expect(backend.backup, '{"notes": [ roto');
+  });
+
+  test('festivos: se guardan y se comparten con las notas', () async {
+    final backend = MemoryBackend();
+    final s = await AppStore.open(backend: backend);
+    s.holidays.add('20270106');
+    await s.save();
+    final r = await AppStore.open(backend: backend);
+    expect(r.holidays, {'20270106'});
+
+    final b = AppStore();
+    b.importNotes(r.exportNotes('PI2'));
+    expect(b.holidays, {'20270106'});
+    expect(() => b.importNotes('{"tipo":"notas_linea_conductor","holidays":["mal"]}'), returnsNormally);
+    expect(b.holidays, {'20270106'}); // las fechas mal formadas se ignoran
+  });
 }

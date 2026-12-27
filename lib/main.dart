@@ -68,7 +68,21 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ],
       ),
-      body: IndexedStack(index: _tab, children: pages),
+      body: Column(children: [
+        for (final w in AppScope.of(context).warnings)
+          MaterialBanner(
+            backgroundColor: Colors.red.shade900,
+            leading: const Icon(Icons.error_outline),
+            content: Text(w),
+            actions: [
+              TextButton(
+                onPressed: () => setState(() => AppScope.of(context).warnings.remove(w)),
+                child: const Text('Entendido'),
+              ),
+            ],
+          ),
+        Expanded(child: IndexedStack(index: _tab, children: pages)),
+      ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),

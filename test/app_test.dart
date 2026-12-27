@@ -27,4 +27,27 @@ void main() {
     }
     expect(find.text('Importar GPX'), findsOneWidget);
   });
+
+  test('un día marcado festivo no tiene servicio', () async {
+    final line = LineData.fromJson(jsonDecode(File('assets/lines/PI2.json').readAsStringSync()));
+    final state = AppState(line, await AppStore.open(backend: MemoryBackend()));
+    final monday = DateTime(2027, 1, 4);
+    expect(state.tripsOn(monday), isNotEmpty);
+    await state.setHoliday(monday, true);
+    expect(state.isHoliday(monday), isTrue);
+    expect(state.tripsOn(monday), isEmpty);
+    expect(line.tripsOn(monday), isNotEmpty); // el horario sigue disponible si se pide
+  });
+
+  testWidgets('avisa arriba si los datos guardados estaban dañados', (tester) async {
+    final line = LineData.fromJson(jsonDecode(File('assets/lines/PI2.json').readAsStringSync()));
+    final backend = MemoryBackend()..data = 'no es json';
+    final store = await tester.runAsync(() => AppStore.open(backend: backend));
+    await tester.pumpWidget(AppScope(state: AppState(line, store!), child: const LineaApp()));
+    await tester.pump();
+    expect(find.textContaining('No se pudieron leer tus datos guardados'), findsOneWidget);
+    await tester.tap(find.text('Entendido'));
+    await tester.pump();
+    expect(find.textContaining('No se pudieron leer tus datos guardados'), findsNothing);
+  });
 }

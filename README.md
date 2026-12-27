@@ -12,7 +12,7 @@ abiertos del CRTM, y lo demás lo apunta el propio conductor en su móvil.
 | Pestaña | Qué tiene |
 |---|---|
 | **Recorrido** | Mapa con el trazado oficial y las paradas, o lista parada a parada (cabeceras en negrita). Los dos recorridos de la Pi2: *San Marcos–El Lomo–Carpetania* y *Carpetania–Los Gavilanes*. Al tocar una parada: próximos pasos de hoy, notas, y botón para marcarla **suprimida** (motivo y fecha de fin). Mantener pulsado el mapa → nota en ese punto. |
-| **Horarios** | Salidas del día elegido, con la próxima resaltada. Al tocar una salida: horas en cada parada y "Añadir a mi turno". Avisa de que el GTFS no trae festivos para esta línea. |
+| **Horarios** | Salidas del día elegido, con la próxima resaltada. Al tocar una salida: horas en cada parada y "Añadir a mi turno". El GTFS no trae festivos para esta línea: el conductor marca los festivos ("Marcar festivo") y esos días salen sin servicio, con opción de ver el horario igualmente. Los festivos se pasan junto con las notas. |
 | **Mi turno** | Tus salidas y relevos del día, cuenta atrás hasta la próxima salida y **minutos de regulación** entre una vuelta y la siguiente (en naranja si quedan menos de 3). Lo apuntas tú, la app no lee datos de Avanza. |
 | **Notas** | Notas por tipo (atasco, giro complicado, no cabe el autobús, aviso). **Pasar a un compañero**: genera un archivo `.json` para mandarlo por WhatsApp o correo; el compañero lo importa sin que se dupliquen las notas. |
 | **Rutas GPX** | Importa una ruta grabada (por ejemplo, **exportada de Wikiloc**) y la compara con el recorrido oficial (ver abajo). |
@@ -71,7 +71,7 @@ Requisitos: Flutter 3.50 (stable) y Android SDK.
 
 ```bash
 flutter pub get
-flutter test                 # 15 pruebas: GTFS, calendario, GPX/desvíos, notas, arranque de la app
+flutter test                 # 19 pruebas: GTFS, calendario, festivos, GPX/desvíos, notas, datos dañados, arranque de la app
 flutter build apk --release  # → build/app/outputs/flutter-apk/app-release.apk
 ```
 
