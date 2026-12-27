@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
+import '../geo/detect.dart';
 import '../geo/gpx.dart';
 import '../model/line.dart';
 import '../store/store.dart';
@@ -41,6 +42,7 @@ class TracksScreen extends StatelessWidget {
           leading: const Icon(Icons.timeline),
           title: Text(t.name.isEmpty ? 'Ruta sin nombre' : t.name),
           subtitle: Text([
+            'Línea ${t.lineKey ?? AppState.keyOf(app.line)}',
             if (t.author.isNotEmpty) 'De ${t.author}',
             t.recordedAt != null ? 'Grabada ${fmtDate(t.recordedAt!.toLocal())}' : 'Sin fecha de grabación',
             '${t.points.length} puntos',
@@ -66,25 +68,50 @@ class TracksScreen extends StatelessWidget {
           .showSnackBar(SnackBar(content: Text('No es un GPX válido: $e')));
       return;
     }
+    final matches = detectLines(gpx.points, app.index);
+    final best = matches.isNotEmpty && matches.first.pct >= 30 ? matches.first.line.key : null;
+    var lineKey = best ?? AppState.keyOf(app.line);
     final author = TextEditingController();
     final name = TextEditingController(text: gpx.name.isNotEmpty ? gpx.name : file.name);
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Guardar ruta'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, decoration: const InputDecoration(labelText: 'Nombre')),
-          TextField(
-              controller: author,
-              decoration: const InputDecoration(labelText: '¿Quién la grabó? (opcional)')),
-          const SizedBox(height: 8),
-          const Text('Importa sólo rutas tuyas o que el compañero te haya pasado.',
-              style: TextStyle(fontSize: 12)),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Guardar')),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => AlertDialog(
+          title: const Text('Guardar ruta'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              TextField(controller: name, decoration: const InputDecoration(labelText: 'Nombre')),
+              TextField(
+                  controller: author,
+                  decoration: const InputDecoration(labelText: '¿Quién la grabó? (opcional)')),
+              const SizedBox(height: 12),
+              Text(best == null
+                  ? 'No se parece claramente a ninguna línea. Elige con cuál compararla:'
+                  : 'Parece la línea $best (${matches.first.pct.round()} % de la ruta va por ella). '
+                      'Cámbiala si no es:'),
+              DropdownButton<String>(
+                isExpanded: true,
+                value: lineKey,
+                items: [
+                  for (final m in matches)
+                    DropdownMenuItem(
+                      value: m.line.key,
+                      child: Text('${m.line.shortName} · ${m.pct.round()} % · ${m.line.longName}',
+                          overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (v) => setSt(() => lineKey = v!),
+              ),
+              const SizedBox(height: 8),
+              const Text('Importa sólo rutas tuyas o que el compañero te haya pasado.',
+                  style: TextStyle(fontSize: 12)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Guardar')),
+          ],
+        ),
       ),
     );
     if (ok != true) return;
@@ -94,20 +121,63 @@ class TracksScreen extends StatelessWidget {
       author: author.text.trim(),
       importedAt: DateTime.now(),
       points: gpx.points,
+      lineKey: lineKey,
     ));
     await app.changed();
   }
 }
 
-class TrackDetailScreen extends StatelessWidget {
+class TrackDetailScreen extends StatefulWidget {
   final Track track;
   const TrackDetailScreen({super.key, required this.track});
+  @override
+  State<TrackDetailScreen> createState() => _TrackDetailScreenState();
+}
+
+class _TrackDetailScreenState extends State<TrackDetailScreen> {
+  LineData? _line;
+  TrackComparison? _cmp;
+  Object? _error;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_line == null && _error == null) _load();
+  }
+
+  Future<void> _load() async {
+    final app = AppScope.of(context);
+    try {
+      final key = widget.track.lineKey ?? AppState.keyOf(app.line);
+      final line = await app.lineFor(key);
+      final cmp = compareTrack(widget.track, line); // una sola vez, no en cada repintado
+      if (mounted) {
+        setState(() {
+          _line = line;
+          _cmp = cmp;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final line = app.line;
-    final cmp = compareTrack(track, line);
+    final track = widget.track;
+    if (_error != null) {
+      return Scaffold(
+          appBar: AppBar(title: const Text('Ruta')),
+          body: Center(child: Text('No se pudo cargar la línea de esta ruta: $_error')));
+    }
+    if (_line == null || _cmp == null) {
+      return Scaffold(
+          appBar: AppBar(title: Text(track.name)),
+          body: const Center(child: CircularProgressIndicator()));
+    }
+    final line = _line!;
+    final cmp = _cmp!;
     final pattern = cmp.pattern;
     final pts = [for (final p in track.points) LatLng(p.lat, p.lon)];
     final rec = track.recordedAt;
@@ -173,7 +243,7 @@ class TrackDetailScreen extends StatelessWidget {
             ),
           ),
         ListTile(
-          title: Text('Coincide con: ${pattern?.name ?? '—'}'),
+          title: Text('Línea ${line.shortName} · ${pattern?.name ?? '—'}'),
           subtitle: Text('${cmp.onRoutePct.toStringAsFixed(0)} % de la grabación va por el recorrido oficial · '
               'cubre el ${cmp.coveragePct.toStringAsFixed(0)} % del trazado oficial'),
         ),

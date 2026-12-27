@@ -21,12 +21,16 @@ class Track {
   final String author; // quién la grabó (lo escribe el conductor)
   final DateTime importedAt;
   final List<TrackPoint> points;
+
+  /// Línea con la que se compara (clave del índice). Null en rutas antiguas.
+  final String? lineKey;
   Track({
     required this.id,
     required this.name,
     required this.author,
     required this.importedAt,
     required this.points,
+    this.lineKey,
   });
 
   /// Fecha de grabación: la del primer punto con hora, si la hay.
@@ -43,6 +47,7 @@ class Track {
         'author': author,
         'importedAt': importedAt.toIso8601String(),
         'points': points.map((p) => p.toJson()).toList(),
+        if (lineKey != null) 'lineKey': lineKey,
       };
   factory Track.fromJson(Map<String, dynamic> j) => Track(
         id: j['id'],
@@ -50,6 +55,7 @@ class Track {
         author: j['author'] ?? '',
         importedAt: DateTime.parse(j['importedAt']),
         points: [for (final p in j['points']) TrackPoint.fromJson(p)],
+        lineKey: j['lineKey'],
       );
 }
 

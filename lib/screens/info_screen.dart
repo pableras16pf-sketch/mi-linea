@@ -47,10 +47,15 @@ class _InfoScreenState extends State<InfoScreen> {
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.cloud_download),
           label: const Text('Actualizar datos del CRTM'),
-          onPressed: _busy ? null : () => _refresh(context),
+          onPressed: _busy || !app.canRefresh ? null : () => _refresh(context),
         ),
         const SizedBox(height: 4),
-        const Text('Descarga unos 9 MB. Mejor con wifi.', style: TextStyle(fontSize: 12)),
+        Text(
+            app.canRefresh
+                ? 'Descarga unos 9 MB. Mejor con wifi.'
+                : 'Las interurbanas se actualizan con cada versión nueva de la app: '
+                    'el fichero del CRTM pesa 74 MB.',
+            style: const TextStyle(fontSize: 12)),
         const Divider(height: 32),
         Text('Festivos', style: Theme.of(context).textTheme.titleMedium),
         Text(app.config.holidayPolicy == HolidayPolicy.noService
@@ -77,7 +82,7 @@ class _InfoScreenState extends State<InfoScreen> {
         ),
         const SizedBox(height: 8),
         const Text('Datos de horarios, paradas y recorridos: Consorcio Regional de Transportes '
-            'de Madrid, Portal de Datos Abiertos (GTFS Red de Autobuses Urbanos), procesados '
+            'de Madrid, Portal de Datos Abiertos (GTFS de Autobuses Urbanos y de Autobuses Interurbanos), procesados '
             'por esta app. El CRTM avisa de que son datos parciales y no garantiza su exactitud.\n\n'
             'Esta app no es oficial: no está hecha ni respaldada por el CRTM ni por ninguna '
             'empresa operadora.\n\n'

@@ -24,6 +24,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
     final byId = {for (final t in line.trips) t.id: t};
     final trips = [for (final id in shift?.tripIds ?? const <String>[]) if (byId[id] != null) byId[id]!]
       ..sort((a, b) => a.departure.compareTo(b.departure));
+    final otherLines = (shift?.tripIds.length ?? 0) - trips.length;
     final reliefs = [...?shift?.reliefs]..sort((a, b) => a.minuteOfDay.compareTo(b.minuteOfDay));
     final isToday = _day == today();
     final now = nowSecs();
@@ -108,6 +109,12 @@ class _ShiftScreenState extends State<ShiftScreen> {
                 style: Theme.of(context).textTheme.titleLarge),
             subtitle: Text('Faltan ${((next.departure - now) / 60).floor()} min'),
           ),
+        ),
+      if (otherLines > 0)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text('Además tienes $otherLines salida(s) de otras líneas: cambia de línea arriba para verlas.',
+              style: const TextStyle(color: Colors.amber)),
         ),
       if (items.isEmpty)
         const Padding(

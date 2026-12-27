@@ -26,13 +26,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final now = nowSecs();
     final nextIdx = isToday ? trips.indexWhere((t) => t.departure >= now) : -1;
     final shift = app.store.shifts[ymd(_day)];
-    final firstStop = line.stopById[line.patterns.first.stops.first];
 
     return Column(children: [
       ListTile(
         leading: const Icon(Icons.calendar_month),
         title: Text('${weekdayNames[_day.weekday - 1]} ${fmtDate(_day)}'),
-        subtitle: Text('${trips.length} salidas desde ${firstStop?.name ?? 'cabecera'}'),
+        subtitle: Text('${trips.length} expediciones'),
         trailing: TextButton(
           child: const Text('Cambiar'),
           onPressed: () async {
@@ -141,7 +140,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     leading: Text(hhmm(t.departure),
                         style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                             color: past ? Colors.grey : null)),
-                    title: Text(p.name, overflow: TextOverflow.ellipsis),
+                    title: Text(
+                        '${line.stopById[p.stops.first]?.name ?? ''} → ${line.stopById[p.stops.last]?.name ?? ''}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis),
                     subtitle: Text('Llega ${hhmm(t.arrival)} · '
                         '${((t.arrival - t.departure) / 60).round()} min'
                         '${i == nextIdx ? ' · PRÓXIMA' : ''}'),

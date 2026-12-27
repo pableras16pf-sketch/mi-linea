@@ -1,4 +1,4 @@
-# Mi Línea — app para conductores de línea (primera versión: Pi2 Getafe)
+# Mi Línea — app para conductores de línea (Getafe: urbanas e interurbanas)
 
 App Android (y luego iPhone, con el mismo código) para el **conductor**, no para el viajero.
 Funciona sin servidor y sin datos de empresa: los horarios y recorridos salen de los datos
@@ -7,7 +7,17 @@ abiertos del CRTM, y lo demás lo apunta el propio conductor en su móvil.
 > **No usar mientras se conduce.** Está pensada para consultarla parado: en cabecera,
 > en el relevo o en regulación.
 
-## Qué hace (v1)
+## Líneas
+
+26 líneas que pasan por Getafe (`tool/lines.json`). Se cambia de línea tocando el título, arriba:
+
+- **Urbanas de Getafe (10):** 1, 2, 3A, 3B, 4, 5, 6, 7, PI1, PI2.
+- **Interurbanas (16):** 428, 441, 442, 443, 444, 446, 447, 448, 450, 455, 462, 468, 488, N801, N805, N807.
+
+Las urbanas se pueden actualizar desde la app (unos 9 MB). Las interurbanas no, porque el
+fichero del CRTM pesa 74 MB: se actualizan regenerando los datos y publicando una versión nueva.
+
+## Qué hace
 
 | Pestaña | Qué tiene |
 |---|---|
@@ -15,7 +25,7 @@ abiertos del CRTM, y lo demás lo apunta el propio conductor en su móvil.
 | **Horarios** | Salidas del día elegido, con la próxima resaltada. Al tocar una salida: horas en cada parada y "Añadir a mi turno". Festivos: ver "Festivos" más abajo. |
 | **Mi turno** | Tus salidas y relevos del día, cuenta atrás hasta la próxima salida y **minutos de regulación** entre una vuelta y la siguiente (en naranja si quedan menos de 3). Lo apuntas tú, la app no lee datos de Avanza. |
 | **Notas** | Notas por tipo (atasco, giro complicado, no cabe el autobús, aviso). **Pasar a un compañero**: genera un archivo `.json` para mandarlo por WhatsApp o correo; el compañero lo importa sin que se dupliquen las notas. |
-| **Rutas GPX** | Importa una ruta grabada (por ejemplo, **exportada de Wikiloc**) y la compara con el recorrido oficial (ver abajo). |
+| **Rutas GPX** | Importa una ruta grabada (por ejemplo, **exportada de Wikiloc**), **detecta a qué línea corresponde** y la compara con su recorrido oficial (ver abajo). |
 | **ⓘ Datos** | Versión de los datos, fecha hasta la que valen los horarios, botón **Actualizar datos del CRTM**, "Powered by CRTM" y avisos legales. |
 
 ## Rutas de Wikiloc: cómo se usan
@@ -23,13 +33,14 @@ abiertos del CRTM, y lo demás lo apunta el propio conductor en su móvil.
 La app **no se conecta a Wikiloc** ni descarga nada de allí. El conductor exporta el GPX de su
 propia ruta, o de una que un compañero le pase, y lo importa con el botón **Importar GPX**. La app:
 
-1. Busca a cuál de los recorridos oficiales se parece más.
-2. Te dice qué parte de la grabación va por el trazado oficial y qué parte del trazado cubre.
-3. Marca en **naranja los tramos donde la grabación se separa** más de 35 m durante más de
+1. Adivina la línea: compara la ruta con las 26 líneas y propone la que más coincide. El conductor puede cambiarla.
+2. Dentro de esa línea, busca a cuál de sus recorridos (ida, vuelta, variantes) se parece más.
+3. Te dice qué parte de la grabación va por el trazado oficial y qué parte del trazado cubre.
+4. Marca en **naranja los tramos donde la grabación se separa** más de 35 m durante más de
    120 m. Puede ser un desvío por obras, un recorrido antiguo que ya cambió o un fallo del GPS.
-4. Si la grabación tiene horas, calcula **cuánto se tardó entre paradas comparado con el
+5. Si la grabación tiene horas, calcula **cuánto se tardó entre paradas comparado con el
    horario**. Sirve para ver dónde se pierde tiempo ("+4 min").
-5. Si la ruta tiene más de 6 meses, avisa de que el recorrido puede haber cambiado.
+6. Si la ruta tiene más de 6 meses, avisa de que el recorrido puede haber cambiado.
 
 Así las rutas antiguas siguen siendo útiles: no se usan como recorrido (manda siempre el
 trazado oficial del CRTM), pero sirven de pista sobre desvíos, tiempos reales y tramos
@@ -53,7 +64,8 @@ misma (`lib/model/holidays.dart`):
 - **Getafe, locales 2027**: 6 y 17 de mayo. Fuente: acuerdo del Pleno anunciado por el
   Ayuntamiento el 23/9/2026. Falta contrastarlo con la resolución de fiestas locales del BOCM.
 - **Qué hace cada línea en festivo**: la Pi2 no circula (confirmado por conductores de la línea).
-  Las demás líneas, por defecto, usan el horario de domingo, y la app avisa de que eso no está
+  Las urbanas de Getafe aplican también los dos festivos locales; las interurbanas sólo los de la
+  Comunidad. Las demás líneas, por defecto, usan el horario de domingo, y la app avisa de que eso no está
   confirmado para esa línea. Se configura en `lineConfigFor`.
 - **Festivos marcados a mano**: para otros municipios, años sin datos o cambios. Se pasan a los
   compañeros junto con las notas.
@@ -62,27 +74,30 @@ misma (`lib/model/holidays.dart`):
 
 ## Datos
 
-- Fuente: Portal de Datos Abiertos del CRTM (datos.crtm.es), conjunto *GTFS Red de Autobuses
-  Urbanos* (la Pi2 aparece como `9__PI2__065_`). Licencia: https://www.crtm.es/licencia-de-uso
+- Fuente: Portal de Datos Abiertos del CRTM (datos.crtm.es), conjuntos *GTFS Red de Autobuses
+  Urbanos* y *GTFS Red de Autobuses Interurbanos*. Licencia: https://www.crtm.es/licencia-de-uso
   (permite uso comercial; obliga a poner "Powered by CRTM" con enlace y a mantener los datos
   actualizados; prohíbe dar a entender que el CRTM respalda la app). El CRTM avisa de que son
   "datos parciales".
-- Los datos que van dentro de la app: `assets/lines/PI2.json` (versión 20261205, horarios
-  hasta 31/12/2027). La Pi2 sólo tiene servicio de lunes a viernes.
+- Los datos que van dentro de la app: `assets/lines/` (versión 20261205 de los dos GTFS,
+  horarios hasta finales de 2027 o principios de 2028 según la línea). La Pi2 sólo tiene
+  servicio de lunes a viernes.
 - Mapas: teselas de OpenStreetMap. Su política limita el uso intensivo por apps. Para un
   grupo pequeño de conductores vale; si la app crece, hay que pasar a un proveedor de mapas
   propio o de pago.
 
 ### Regenerar los datos o añadir otra línea
 
+Las líneas están en `tool/lines.json` (route_id del GTFS, urbano/interurbano y municipio
+para los festivos locales). Para regenerar todo:
+
 ```bash
-dart run tool/build_line.dart PI2                 # descarga el GTFS de urbanos y genera assets/lines/PI2.json
-dart run tool/build_line.dart PI2 --zip gtfs.zip  # con un zip ya descargado
-dart run tool/build_line.dart 442 --interurbanos  # línea interurbana
+dart run tool/build_lines.dart                                  # descarga los dos GTFS (~83 MB)
+dart run tool/build_lines.dart --urbanos u.zip --interurbanos i.zip   # con zips ya descargados
 ```
 
-El mismo código (`lib/gtfs/`) lo usa el botón "Actualizar datos del CRTM" de la app.
-De momento la app arranca siempre con la Pi2 (`defaultLine` en `lib/app_state.dart`).
+Genera `assets/lines/<LINEA>.json` y `assets/lines/index.json`, que se usa para el selector y para
+detectar la línea de un GPX. Tarda unos segundos. Los trazados se simplifican a 3 m.
 
 ## Compilar
 
@@ -90,7 +105,7 @@ Requisitos: Flutter 3.50 (stable) y Android SDK.
 
 ```bash
 flutter pub get
-flutter test                 # 22 pruebas: GTFS, calendario, festivos oficiales, GPX/desvíos, notas, datos dañados, arranque de la app
+flutter test                 # 28 pruebas: GTFS, 26 líneas, detección de línea, calendario, festivos oficiales, GPX/desvíos, notas, datos dañados, arranque de la app
 flutter build apk --release  # → build/app/outputs/flutter-apk/app-release.apk
 ```
 

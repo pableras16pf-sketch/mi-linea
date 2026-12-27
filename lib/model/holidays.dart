@@ -64,10 +64,11 @@ const _lineConfigs = <String, LineConfig>{
   'PI2': LineConfig(municipality: 'Getafe', holidayPolicy: HolidayPolicy.noService, policyConfirmed: true),
 };
 
-/// Configuración de una línea. Por defecto: horario de domingo, sin confirmar.
-LineConfig lineConfigFor(String shortName) =>
+/// Configuración de una línea. Por defecto: horario de domingo, sin confirmar,
+/// con las fiestas locales de [municipality] (null = sólo las de la Comunidad).
+LineConfig lineConfigFor(String shortName, {String? municipality}) =>
     _lineConfigs[shortName.toUpperCase()] ??
-    const LineConfig(holidayPolicy: HolidayPolicy.sundaySchedule);
+    LineConfig(municipality: municipality, holidayPolicy: HolidayPolicy.sundaySchedule);
 
 /// Festivo oficial que aplica a [day] en [municipality], o null.
 OfficialHoliday? officialHolidayOn(DateTime day, String? municipality) {

@@ -1,0 +1,31 @@
+{
+  "_comentario": "Líneas que lleva la app. kind: urbano | interurbano. municipality: municipio cuyas fiestas locales se aplican (null = sólo las de la Comunidad). route_id del GTFS del CRTM.",
+  "lines": [
+    {"routeId": "9__PI2__065_", "kind": "urbano", "municipality": "Getafe"},
+    {"routeId": "9__PI1__065_", "kind": "urbano", "municipality": "Getafe"},
+    {"routeId": "9__1__065_", "kind": "urbano", "municipality": "Getafe"},
+    {"routeId": "9__2__065_", "kind": "urbano", "municipality": "Getafe"},
+    {"routeId": "9__3_A_065_", "kind": "urbano", "municipality": "Getafe"},
+    {"routeId": "9__3_B_065_", "kind": "urbano", "municipality": "Getafe"},
+    {"routeId": "9__4__065_", "kind": "urbano", "municipality": "Getafe"},
+    {"routeId": "9__5__065_", "kind": "urbano", "municipality": "Getafe"},
+    {"routeId": "9__6__065_", "kind": "urbano", "municipality": "Getafe"},
+    {"routeId": "9__7__065_", "kind": "urbano", "municipality": "Getafe"},
+    {"routeId": "8__428___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8__441___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8__442___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8__443___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8__444___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8__446___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8__447___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8__448___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8__450___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8__455___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8__462___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8__468___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8__488___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8_N_801___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8_N_805___", "kind": "interurbano", "municipality": null},
+    {"routeId": "8_N_807___", "kind": "interurbano", "municipality": null}
+  ]
+}

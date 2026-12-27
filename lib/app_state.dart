@@ -10,53 +10,107 @@ import 'gtfs/download.dart';
 import 'gtfs/extract.dart';
 import 'model/holidays.dart';
 import 'model/line.dart';
+import 'model/line_index.dart';
 import 'store/store.dart';
 
 const defaultLine = 'PI2';
+const _prefCurrent = 'linea_actual';
 
 class AppState extends ChangeNotifier {
   LineData line;
   final AppStore store;
 
+  /// Líneas que lleva la app (assets/lines/index.json).
+  final List<LineIndexEntry> index;
+  final Map<String, LineData> _cache = {};
+
   /// Avisos de arranque (datos dañados, etc.) que la app enseña arriba.
   final List<String> warnings;
-  AppState(this.line, this.store, {List<String>? warnings})
-      : warnings = warnings ?? [if (store.loadError != null) store.loadError!];
+  AppState(this.line, this.store, {List<String>? warnings, List<LineIndexEntry>? index})
+      : warnings = warnings ?? [if (store.loadError != null) store.loadError!],
+        index = index ?? const [] {
+    _cache[keyOf(line)] = line;
+  }
+
+  static String keyOf(LineData l) => l.shortName.toUpperCase();
 
   static Future<AppState> load() async {
     final store = await AppStore.open();
     final warnings = <String>[if (store.loadError != null) store.loadError!];
-    final line = await _loadLine(defaultLine, warnings);
-    return AppState(line, store, warnings: warnings);
+    final index = await loadIndex();
+    final prefs = await SharedPreferences.getInstance();
+    var key = prefs.getString(_prefCurrent) ?? defaultLine;
+    if (!index.any((e) => e.key == key)) key = defaultLine;
+    final line = await _loadLine(key, warnings);
+    return AppState(line, store, warnings: warnings, index: index);
   }
 
-  static String _key(String short) => 'linea_datos_$short';
+  static Future<List<LineIndexEntry>> loadIndex() async {
+    final txt = await rootBundle.loadString('assets/lines/index.json');
+    return [for (final e in jsonDecode(txt) as List) LineIndexEntry.fromJson(e)];
+  }
+
+  LineIndexEntry? entryFor(String key) {
+    for (final e in index) {
+      if (e.key == key) return e;
+    }
+    return null;
+  }
+
+  LineIndexEntry? get entry => entryFor(keyOf(line));
+
+  static String _key(String key) => 'linea_datos_$key';
 
   /// Usa la versión descargada si existe; si no, la que viene con la app.
-  static Future<LineData> _loadLine(String short, List<String> warnings) async {
-    final saved = (await SharedPreferences.getInstance()).getString(_key(short));
+  static Future<LineData> _loadLine(String key, List<String> warnings) async {
+    final saved = (await SharedPreferences.getInstance()).getString(_key(key));
     if (saved != null) {
       try {
         return LineData.fromJson(jsonDecode(saved));
       } catch (e) {
-        warnings.add('Los horarios descargados no se pudieron leer ($e). '
+        warnings.add('Los horarios descargados de la línea $key no se pudieron leer ($e). '
             'Se usan los que trae la app: actualízalos desde ⓘ.');
       }
     }
-    final txt = await rootBundle.loadString('assets/lines/$short.json');
+    final txt = await rootBundle.loadString('assets/lines/$key.json');
     return LineData.fromJson(jsonDecode(txt));
   }
 
+  /// Datos de otra línea (para comparar una ruta GPX), sin cambiar la actual.
+  Future<LineData> lineFor(String key) async {
+    final c = _cache[key];
+    if (c != null) return c;
+    final l = await _loadLine(key, warnings);
+    _cache[key] = l;
+    return l;
+  }
+
+  /// Cambia la línea que se está viendo y la recuerda para la próxima vez.
+  Future<void> selectLine(String key) async {
+    line = await lineFor(key);
+    notifyListeners();
+    await (await SharedPreferences.getInstance()).setString(_prefCurrent, key);
+  }
+
+  /// Sólo las urbanas se actualizan desde la app: el GTFS de interurbanos
+  /// pesa 74 MB comprimido, demasiado para un móvil o un navegador.
+  bool get canRefresh => entry?.isUrban ?? true;
+
   /// Descarga el GTFS actual del CRTM y regenera la línea.
   Future<void> refreshFromCrtm() async {
+    if (!canRefresh) {
+      throw Exception('Las interurbanas se actualizan con cada versión nueva de la app');
+    }
     final resp = await http.get(Uri.parse(crtmUrbanGtfsUrl));
     if (resp.statusCode != 200) {
       throw Exception('El portal del CRTM respondió ${resp.statusCode}');
     }
-    final json = await compute(_extractJson, (resp.bodyBytes, line.shortName));
+    final json = await compute(_extractJson, (resp.bodyBytes, line.shortName, line.routeId));
     if (json == null) throw Exception('La línea ${line.shortName} ya no aparece en el GTFS');
-    await (await SharedPreferences.getInstance()).setString(_key(line.shortName), jsonEncode(json));
+    final key = keyOf(line);
+    await (await SharedPreferences.getInstance()).setString(_key(key), jsonEncode(json));
     line = LineData.fromJson(json);
+    _cache[key] = line;
     notifyListeners();
   }
 
@@ -65,7 +119,7 @@ class AppState extends ChangeNotifier {
     await store.save();
   }
 
-  LineConfig get config => lineConfigFor(line.shortName);
+  LineConfig get config => lineConfigFor(line.shortName, municipality: entry?.municipality);
 
   /// Festivo oficial de ese día para esta línea (Comunidad de Madrid + local).
   OfficialHoliday? officialHoliday(DateTime day) => officialHolidayOn(day, config.municipality);
@@ -104,8 +158,9 @@ class AppState extends ChangeNotifier {
       store.suppressions.any((s) => s.stopId == stopId && s.activeOn(day));
 }
 
-Map<String, dynamic>? _extractJson((List<int>, String) args) =>
-    extractLine(unzipGtfs(args.$1), args.$2, sourceUrl: crtmUrbanGtfsUrl)?.toJson();
+Map<String, dynamic>? _extractJson((List<int>, String, String) args) =>
+    extractLine(unzipGtfs(args.$1), args.$2, routeId: args.$3, sourceUrl: crtmUrbanGtfsUrl)
+        ?.toJson();
 
 class AppScope extends InheritedNotifier<AppState> {
   const AppScope({super.key, required AppState state, required super.child})

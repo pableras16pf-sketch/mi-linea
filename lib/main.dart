@@ -58,7 +58,13 @@ class _HomeShellState extends State<HomeShell> {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: Text('Línea ${line.shortName}'),
+        title: InkWell(
+          onTap: () => showLinePicker(context),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('Línea ${line.shortName}'),
+            const Icon(Icons.arrow_drop_down),
+          ]),
+        ),
         actions: [
           IconButton(
             tooltip: 'Datos y avisos',
@@ -96,4 +102,42 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
   }
+}
+
+/// Lista de líneas para elegir: urbanas de Getafe e interurbanas.
+Future<void> showLinePicker(BuildContext context) async {
+  final app = AppScope.of(context);
+  final current = AppState.keyOf(app.line);
+  final key = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.7,
+      maxChildSize: 0.95,
+      builder: (ctx, sc) => ListView(controller: sc, children: [
+        for (final group in const [('urbano', 'Urbanas de Getafe'), ('interurbano', 'Interurbanas')]) ...[
+          ListTile(title: Text(group.$2, style: Theme.of(ctx).textTheme.titleMedium)),
+          for (final e in app.index.where((e) => e.kind == group.$1))
+            ListTile(
+              selected: e.key == current,
+              leading: CircleAvatar(
+                backgroundColor: _color(e.color),
+                child: Text(e.shortName,
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+              ),
+              title: Text(e.longName, maxLines: 2, overflow: TextOverflow.ellipsis),
+              onTap: () => Navigator.pop(ctx, e.key),
+            ),
+        ],
+      ]),
+    ),
+  );
+  if (key != null && key != current) await app.selectLine(key);
+}
+
+Color _color(String hex) {
+  final v = int.tryParse(hex, radix: 16);
+  return v == null ? const Color(0xFF8EBF42) : Color(0xFF000000 | v);
 }
