@@ -69,11 +69,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 Text('Fuente: ${o.source}', style: const TextStyle(fontSize: 12)),
               Wrap(spacing: 8, children: [
                 TextButton(
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
                   onPressed: () => setState(() => _showAnyway = !_showAnyway),
                   child: Text(_showAnyway ? 'Ocultar' : 'Ver horario normal'),
                 ),
                 if (app.isUserHoliday(_day))
                   TextButton(
+                    style: TextButton.styleFrom(foregroundColor: Colors.white),
                     onPressed: () {
                       _showAnyway = false;
                       app.setHoliday(_day, false);
