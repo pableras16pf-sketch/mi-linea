@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../app_state.dart';
 import '../geo/geo.dart';
@@ -21,12 +23,12 @@ class RouteScreen extends StatefulWidget {
   State<RouteScreen> createState() => _RouteScreenState();
 }
 
-class _RouteScreenState extends State<RouteScreen> {
+class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStateMixin {
   String? _patternId;
   String? _lineKey;
   var _showMap = true;
 
-  // GPS
+  // GPS y modo navegación
   final _map = MapController();
   StreamSubscription<Position>? _gps;
   Position? _pos;
@@ -34,22 +36,41 @@ class _RouteScreenState extends State<RouteScreen> {
   LiveFix? _fix;
   var _follow = true;
   String? _gpsMsg;
+  double _speed = 0; // m/s
+  DateTime? _lastFix;
+
+  // Lo que se ve (se anima hacia el último dato del GPS).
+  LatLng? _shown;
+  double _heading = 0; // grados desde el norte
+  double _zoom = 16;
+  late final AnimationController _anim =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..addListener(_tick);
+  LatLng? _fromPos, _toPos;
+  double _fromHead = 0, _toHead = 0, _fromZoom = 16, _toZoom = 16;
+
+  bool get _navigating => _gps != null && _shown != null;
 
   @override
   void dispose() {
     _gps?.cancel();
+    _anim.dispose();
+    WakelockPlus.disable().catchError((_) {});
     super.dispose();
   }
 
   Future<void> _toggleGps() async {
     if (_gps != null) {
       await _gps!.cancel();
+      _anim.stop();
+      WakelockPlus.disable().catchError((_) {});
       setState(() {
         _gps = null;
         _pos = null;
         _fix = null;
+        _shown = null;
         _gpsMsg = null;
       });
+      _map.rotate(0); // vuelve con el norte arriba
       return;
     }
     setState(() => _gpsMsg = 'Buscando tu posición…');
@@ -66,8 +87,11 @@ class _RouteScreenState extends State<RouteScreen> {
         return;
       }
       _follow = true;
+      _zoom = _toZoom = 17;
+      // La pantalla no se apaga mientras se navega.
+      WakelockPlus.enable().catchError((_) {});
       _gps = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 5),
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 3),
       ).listen(_onPos, onError: (e) => setState(() => _gpsMsg = 'El GPS no responde ($e).'));
       setState(() {});
     } catch (e) {
@@ -77,13 +101,96 @@ class _RouteScreenState extends State<RouteScreen> {
 
   void _onPos(Position p) {
     if (!mounted) return;
+    final prev = _pos;
     final fix = _guide?.update(p.latitude, p.longitude);
+
+    // Velocidad: la del GPS o, si no la da (navegador), la calculada.
+    var v = p.speed.isFinite && p.speed > 0 ? p.speed : 0.0;
+    if (v == 0 && prev != null) {
+      final dt = p.timestamp.difference(prev.timestamp).inMilliseconds / 1000;
+      if (dt > 0.3) v = distanceM(prev.latitude, prev.longitude, p.latitude, p.longitude) / dt;
+    }
+    _speed = _speed * 0.5 + v * 0.5;
+
+    // Rumbo: el del recorrido si vamos por él (más estable que el del GPS);
+    // si no, el del GPS en marcha o el del último desplazamiento.
+    var head = _toHead;
+    if (fix != null && fix.offM < 40) {
+      head = fix.heading * 180 / math.pi;
+    } else if (p.heading.isFinite && p.heading >= 0 && _speed > 2) {
+      head = p.heading;
+    } else if (prev != null && distanceM(prev.latitude, prev.longitude, p.latitude, p.longitude) > 8) {
+      head = bearing([prev.latitude, prev.longitude], [p.latitude, p.longitude]) * 180 / math.pi;
+    }
+
+    // Zoom según la velocidad: cerca en ciudad, más lejos en carretera.
+    final kmh = _speed * 3.6;
+    final zoom = kmh < 20 ? 17.0 : kmh < 50 ? 16.3 : kmh < 80 ? 15.6 : 15.0;
+
     setState(() {
       _pos = p;
       _fix = fix;
       _gpsMsg = null;
     });
-    if (_follow) _map.move(LatLng(p.latitude, p.longitude), _map.camera.zoom < 15 ? 16 : _map.camera.zoom);
+    final target = LatLng(p.latitude, p.longitude);
+    if (_shown == null) {
+      _shown = target;
+      _heading = head;
+      _zoom = zoom;
+      _toPos = target;
+      _toHead = head;
+      _toZoom = zoom;
+      _applyCamera();
+      return;
+    }
+    _fromPos = _shown;
+    _toPos = target;
+    _fromHead = _heading;
+    _toHead = _fromHead + _angleDiff(_fromHead, head);
+    _fromZoom = _zoom;
+    _toZoom = zoom;
+    // La animación dura casi lo mismo que el hueco entre datos del GPS, para
+    // no ir nunca por detrás aunque lleguen muy seguidos.
+    final now = DateTime.now();
+    final gap = _lastFix == null ? 1000 : now.difference(_lastFix!).inMilliseconds;
+    _lastFix = now;
+    _anim.duration = Duration(milliseconds: (gap * 0.9).clamp(100, 1000).round());
+    _anim.forward(from: 0);
+  }
+
+  void _tick() {
+    final t = Curves.easeInOut.transform(_anim.value);
+    final a = _fromPos!, b = _toPos!;
+    setState(() {
+      _shown = LatLng(a.latitude + (b.latitude - a.latitude) * t, a.longitude + (b.longitude - a.longitude) * t);
+      _heading = _fromHead + (_toHead - _fromHead) * t;
+      _zoom = _fromZoom + (_toZoom - _fromZoom) * t;
+    });
+    _applyCamera();
+  }
+
+  /// Cámara de navegación: el mapa gira para que la marcha vaya hacia arriba
+  /// y el autobús queda en la parte de abajo, para ver más calle por delante.
+  void _applyCamera() {
+    if (!_follow || _shown == null) return;
+    try {
+      final h = _map.camera.nonRotatedSize.height;
+      final mpp = 156543.03 * math.cos(_shown!.latitude * math.pi / 180) / math.pow(2, _zoom);
+      final ahead = h * 0.22 * mpp; // metros por delante del autobús
+      final r = _heading * math.pi / 180;
+      final center = LatLng(_shown!.latitude + ahead * math.cos(r) / 111320,
+          _shown!.longitude + ahead * math.sin(r) / (111320 * math.cos(_shown!.latitude * math.pi / 180)));
+      _map.moveAndRotate(center, _zoom, -_heading);
+    } catch (_) {
+      // El mapa aún no está pintado.
+    }
+  }
+
+  double _angleDiff(double from, double to) {
+    var d = (to - from) % 360;
+    if (d > 180) d -= 360;
+    if (d < -180) d += 360;
+    return d;
   }
 
   @override
@@ -146,7 +253,18 @@ class _RouteScreenState extends State<RouteScreen> {
           ],
           onLongPress: (p) => addNoteDialog(context, lat: p.latitude, lon: p.longitude),
           layers: [
-            ...routeLayers(path, color),
+            ...routeLayers(path, color, arrows: !_navigating || _fix == null),
+            if (_navigating && _fix != null) ...[
+              // Lo ya recorrido, en gris; flechas sólo en lo que queda (3 km).
+              PolylineLayer(polylines: [
+                Polyline(
+                  points: [for (final p in path.slice(0, _fix!.alongM)) LatLng(p[0], p[1])],
+                  strokeWidth: 6,
+                  color: Colors.grey.shade600,
+                ),
+              ]),
+              RouteArrowsLayer(path: path, color: color, fromM: _fix!.alongM, toM: _fix!.alongM + 3000),
+            ],
             MarkerLayer(markers: [
               for (var i = 0; i < stops.length; i++)
                 if (i == stops.indexOf(stops[i]))
@@ -173,17 +291,21 @@ class _RouteScreenState extends State<RouteScreen> {
                         color: Colors.amber, shadows: [Shadow(blurRadius: 4)]),
                   ),
                 ),
-              if (_pos != null)
+              if (_shown != null)
                 Marker(
-                  point: LatLng(_pos!.latitude, _pos!.longitude),
-                  width: 26,
-                  height: 26,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.blueAccent,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 3),
-                      boxShadow: const [BoxShadow(blurRadius: 6, color: Colors.black)],
+                  point: _shown!,
+                  width: 40,
+                  height: 40,
+                  child: Transform.rotate(
+                    angle: _heading * math.pi / 180,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.blueAccent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 3),
+                        boxShadow: const [BoxShadow(blurRadius: 6, color: Colors.black)],
+                      ),
+                      child: const Icon(Icons.navigation, color: Colors.white, size: 22),
                     ),
                   ),
                 ),
@@ -212,7 +334,7 @@ class _RouteScreenState extends State<RouteScreen> {
                   tooltip: 'Volver a seguirme',
                   onPressed: () {
                     setState(() => _follow = true);
-                    if (_pos != null) _map.move(LatLng(_pos!.latitude, _pos!.longitude), 16);
+                    _applyCamera();
                   },
                   child: const Icon(Icons.center_focus_strong),
                 ),
@@ -271,6 +393,24 @@ class _RouteScreenState extends State<RouteScreen> {
     if (_gpsMsg != null) {
       lines.add(Text(_gpsMsg!, style: const TextStyle(fontSize: 16)));
     } else if (fix != null) {
+      final turn = fix.nextTurn;
+      if (turn != null && fix.offM < 60) {
+        lines.add(Row(children: [
+          Icon(
+              turn.sharp
+                  ? (turn.right ? Icons.turn_sharp_right : Icons.turn_sharp_left)
+                  : (turn.right ? Icons.turn_right : Icons.turn_left),
+              size: 40,
+              color: Colors.lightBlueAccent),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+                fix.toTurnM! < 30 ? 'Ahora: ${turn.text}' : 'En ${_m(fix.toTurnM!)}: ${turn.text}',
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.lightBlueAccent)),
+          ),
+        ]));
+        lines.add(const Divider(height: 10));
+      }
       final n = fix.nextStop;
       if (n == null) {
         lines.add(const Text('Fin del recorrido', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)));

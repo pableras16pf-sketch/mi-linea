@@ -14,8 +14,10 @@ const helpTips = <String, (IconData, String)>{
   ),
   'gps': (
     Icons.my_location,
-    'Con el botón del GPS el mapa te sigue y abajo ves la próxima parada y a cuántos metros está. '
-        'Pon el móvil en un soporte y no lo toques conduciendo. Si vas en el otro sentido, cámbialo arriba.'
+    'Con el botón del GPS el mapa te sigue como un navegador: gira con el autobús, lo ya recorrido '
+        'se queda en gris y arriba del panel salen los giros. Abajo ves la próxima parada. La pantalla '
+        'no se apaga. Pon el móvil en un soporte y no lo toques conduciendo. Si vas en el otro sentido, '
+        'cámbialo arriba.'
   ),
   'tramo_aprox': (
     Icons.timeline,

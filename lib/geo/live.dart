@@ -6,7 +6,11 @@ class LiveFix {
   final double offM; // distancia al recorrido
   final int? nextStop; // índice de la próxima parada en el patrón (null = fin)
   final double? toNextM; // metros por el recorrido hasta ella
-  LiveFix(this.alongM, this.offM, this.nextStop, this.toNextM);
+  final Turn? nextTurn; // próximo giro a menos de 400 m
+  final double? toTurnM;
+  final double heading; // rumbo del recorrido aquí (radianes)
+  LiveFix(this.alongM, this.offM, this.nextStop, this.toNextM,
+      {this.nextTurn, this.toTurnM, this.heading = 0});
 }
 
 /// Sigue la posición sobre un recorrido. Recuerda por dónde iba para no
@@ -33,7 +37,15 @@ class LiveGuide {
         break;
       }
     }
-    return LiveFix(along, off, next, next == null ? null : (path.stopAlong[next] - along).clamp(0, 1e9));
+    Turn? turn;
+    for (final t in path.turns) {
+      if (t.alongM > along + 5) {
+        if (t.alongM - along <= 400) turn = t;
+        break;
+      }
+    }
+    return LiveFix(along, off, next, next == null ? null : (path.stopAlong[next] - along).clamp(0, 1e9),
+        nextTurn: turn, toTurnM: turn == null ? null : turn.alongM - along, heading: path.bearingAt(along));
   }
 
   void reset() => _last = null;

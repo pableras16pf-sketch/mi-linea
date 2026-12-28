@@ -74,13 +74,93 @@ class RoutePath {
     return (bestA, bestD);
   }
 
+  /// Punto del recorrido a [a] metros del inicio.
+  List<double> pointAt(double a) {
+    if (points.isEmpty) return const [0, 0];
+    if (a <= 0) return points.first;
+    if (a >= lengthM) return points.last;
+    var lo = 0, hi = along.length - 1;
+    while (hi - lo > 1) {
+      final mid = (lo + hi) >> 1;
+      if (along[mid] <= a) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    final seg = along[hi] - along[lo];
+    final t = seg == 0 ? 0.0 : (a - along[lo]) / seg;
+    final p = points[lo], q = points[hi];
+    return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+  }
+
+  /// Rumbo del recorrido (radianes desde el norte) en [a] metros.
+  double bearingAt(double a) {
+    final p = pointAt(a - 10), q = pointAt(a + 30);
+    return bearing(p, q);
+  }
+
+  /// Trozo del recorrido entre [from] y [to] metros.
+  List<List<double>> slice(double from, double to) {
+    final out = <List<double>>[pointAt(from)];
+    for (var i = 0; i < points.length; i++) {
+      if (along[i] > from && along[i] < to) out.add(points[i]);
+    }
+    out.add(pointAt(to));
+    return out;
+  }
+
+  List<Turn>? _turns;
+
+  /// Giros del recorrido, calculados por el cambio de rumbo (sin nombres de
+  /// calle: el GTFS no los trae). En las rotondas pueden salir varios.
+  List<Turn> get turns => _turns ??= _findTurns();
+
+  List<Turn> _findTurns() {
+    final cands = <(double, double)>[];
+    for (var a = 30.0; a < lengthM - 30; a += 8) {
+      final b1 = bearing(pointAt(a - 25), pointAt(a));
+      final b2 = bearing(pointAt(a), pointAt(a + 25));
+      var d = (b2 - b1) * 180 / math.pi;
+      while (d > 180) {
+        d -= 360;
+      }
+      while (d < -180) {
+        d += 360;
+      }
+      if (d.abs() >= 40) cands.add((a, d));
+    }
+    final out = <Turn>[];
+    for (final (a, d) in cands) {
+      if (out.isNotEmpty && a - out.last.alongM < 35 && out.last.degrees.sign == d.sign) {
+        if (d.abs() > out.last.degrees.abs()) out[out.length - 1] = Turn(a, d);
+      } else {
+        out.add(Turn(a, d));
+      }
+    }
+    // Dos giros contrarios muy seguidos que casi se anulan: quiebro de carril
+    // o curva en S, no un giro.
+    for (var i = out.length - 2; i >= 0; i--) {
+      final a = out[i], b = out[i + 1];
+      if (b.alongM - a.alongM < 60 && a.degrees.sign != b.degrees.sign && (a.degrees + b.degrees).abs() < 35) {
+        out.removeRange(i, i + 2);
+        i--;
+      }
+    }
+    return out;
+  }
+
   /// Flechas de sentido: (lat, lon, rumbo en radianes desde el norte).
-  List<(double, double, double)> arrows({double? everyM}) {
+  List<(double, double, double)> arrows({double? everyM, double fromM = 0, double toM = double.infinity}) {
     final step = everyM ?? math.max(250.0, lengthM / 40);
     final out = <(double, double, double)>[];
-    var next = step / 2;
+    // Anclado a múltiplos de [step]: las flechas no "resbalan" al avanzar.
+    var next = ((fromM / step).floor() + 0.5) * step;
+    if (next < fromM) next += step;
     for (var i = 0; i < points.length - 1 && lengthM > 0; i++) {
-      while (next <= along[i + 1]) {
+      if (along[i + 1] < next) continue;
+      if (next > toM) break;
+      while (next <= along[i + 1] && next <= toM) {
         final seg = along[i + 1] - along[i];
         if (seg <= 0) break;
         final t = (next - along[i]) / seg;
@@ -91,6 +171,18 @@ class RoutePath {
     }
     return out;
   }
+}
+
+/// Un giro del recorrido: dónde y cuántos grados (positivo = derecha).
+class Turn {
+  final double alongM;
+  final double degrees;
+  Turn(this.alongM, this.degrees);
+  bool get right => degrees > 0;
+  bool get sharp => degrees.abs() >= 110;
+  String get text => sharp
+      ? 'giro muy cerrado a la ${right ? 'derecha' : 'izquierda'}'
+      : 'gira a la ${right ? 'derecha' : 'izquierda'}';
 }
 
 double bearing(List<double> a, List<double> b) {

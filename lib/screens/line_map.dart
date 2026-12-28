@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
@@ -81,22 +83,7 @@ List<Widget> routeLayers(RoutePath path, Color color, {double width = 5, bool ar
                 : StrokePattern.dashed(segments: [width * 3, width * 2]),
           ),
       ]),
-      if (arrows)
-        MarkerLayer(markers: [
-          for (final (lat, lon, rad) in path.arrows())
-            Marker(
-              point: LatLng(lat, lon),
-              width: 22,
-              height: 22,
-              child: IgnorePointer(
-                child: Transform.rotate(
-                  angle: rad,
-                  child: Icon(Icons.navigation,
-                      size: 20, color: Colors.white, shadows: [Shadow(color: color, blurRadius: 3)]),
-                ),
-              ),
-            ),
-        ]),
+      if (arrows) RouteArrowsLayer(path: path, color: color),
     ];
 
 /// Punto de parada pequeño (no tapa el recorrido al alejar el mapa).
@@ -109,3 +96,43 @@ Widget stopDot({required Color color, bool suppressed = false, bool head = false
       ),
       child: suppressed ? const Icon(Icons.close, size: 10, color: Colors.white) : null,
     );
+
+/// Flechas de sentido que se adaptan al zoom: siempre a la misma distancia en
+/// pantalla (unos 110 px) y más grandes al acercar. Con [fromM]/[toM] sólo se
+/// pintan en ese tramo (en navegación, el que queda por delante).
+class RouteArrowsLayer extends StatelessWidget {
+  final RoutePath path;
+  final Color color;
+  final double fromM, toM;
+  const RouteArrowsLayer(
+      {super.key, required this.path, required this.color, this.fromM = 0, this.toM = double.infinity});
+
+  @override
+  Widget build(BuildContext context) {
+    final cam = MapCamera.of(context);
+    final lat = cam.center.latitude;
+    final mpp = 156543.03 * math.cos(lat * math.pi / 180) / math.pow(2, cam.zoom); // metros por píxel
+    final step = math.max(40.0, 110 * mpp);
+    final size = (12 + (cam.zoom - 13) * 4).clamp(12.0, 34.0);
+    final b = cam.visibleBounds;
+    final arrows = path.arrows(everyM: step, fromM: fromM, toM: toM).where((a) {
+      final (la, lo, _) = a;
+      return la >= b.south && la <= b.north && lo >= b.west && lo <= b.east;
+    }).take(150);
+    return MarkerLayer(markers: [
+      for (final (la, lo, rad) in arrows)
+        Marker(
+          point: LatLng(la, lo),
+          width: size + 4,
+          height: size + 4,
+          child: IgnorePointer(
+            child: Transform.rotate(
+              angle: rad,
+              child: Icon(Icons.navigation,
+                  size: size, color: Colors.white, shadows: [Shadow(color: color, blurRadius: 4)]),
+            ),
+          ),
+        ),
+    ]);
+  }
+}

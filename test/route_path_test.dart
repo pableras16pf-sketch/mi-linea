@@ -75,5 +75,50 @@ void main() {
     expect(f.nextStop, 2);
     expect(f.toNextM!, lessThan(30));
   });
-}
 
+  test('giros: una L a la derecha y otra a la izquierda; una recta no tiene giros', () {
+    // Norte 500 m, luego este 500 m (derecha), luego norte 500 m (izquierda).
+    const d = 0.0045; // ~500 m en latitud
+    const e = 0.0059; // ~500 m en longitud a 40°
+    final stops = {
+      'a': StopData(id: 'a', code: '', name: 'A', lat: 40.30, lon: -3.73),
+      'b': StopData(id: 'b', code: '', name: 'B', lat: 40.30 + d, lon: -3.73 + e),
+      'c': StopData(id: 'c', code: '', name: 'C', lat: 40.30 + 2 * d, lon: -3.73 + e),
+    };
+    final shape = [
+      [40.30, -3.73],
+      [40.30 + d, -3.73],
+      [40.30 + d, -3.73 + e],
+      [40.30 + 2 * d, -3.73 + e],
+    ];
+    final r = buildRoutePath(
+        PatternData(id: 'p', name: '', shapeId: 's', shape: shape, stops: ['a', 'b', 'c']), stops);
+    expect(r.turns.length, 2);
+    expect(r.turns[0].right, isTrue);
+    expect(r.turns[1].right, isFalse);
+    expect(r.turns[0].alongM, closeTo(500, 30));
+    expect(r.turns[1].alongM, closeTo(1000, 30));
+
+    final g = LiveGuide(r);
+    final f = g.update(40.30 + d * 0.8, -3.73); // a 100 m del primer giro
+    expect(f.nextTurn!.right, isTrue);
+    expect(f.toTurnM!, closeTo(100, 30));
+
+    final straight = buildRoutePath(
+        PatternData(id: 'q', name: '', shapeId: 's', shape: shape.sublist(0, 2), stops: ['a']), {'a': stops['a']!});
+    expect(straight.turns, isEmpty);
+  });
+
+  test('flechas: en el tramo pedido y fijas al avanzar', () {
+    final l = readLine('446');
+    final r = buildRoutePath(l.patterns.first, l.stopById);
+    final a1 = r.arrows(everyM: 200, fromM: 1000, toM: 3000);
+    for (final (la, lo, _) in a1) {
+      final (along, _) = r.project(la, lo);
+      expect(along, inInclusiveRange(990, 3010));
+    }
+    // Al avanzar 50 m, las flechas que quedan son las mismas (no resbalan).
+    final a2 = r.arrows(everyM: 200, fromM: 1050, toM: 3000);
+    expect(a2.first.$1, closeTo(a1.firstWhere((x) => r.project(x.$1, x.$2).$1 > 1050).$1, 1e-9));
+  });
+}

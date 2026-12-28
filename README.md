@@ -14,7 +14,13 @@ abiertos del CRTM, y lo demás lo apunta el propio conductor en su móvil.
 - Si el trazado del CRTM no pasa por alguna parada, ese tramo se une en recta y se pinta
   **discontinuo**. Con los datos de 20261205 sólo le pasa a la variante Pi2 Carpetania–Los
   Gavilanes (el CRTM publica ese trazado incompleto).
-- **GPS** (botón de abajo a la derecha): el mapa te sigue y un panel enseña la próxima parada,
+- **Las flechas se adaptan al zoom**: misma separación en pantalla y más grandes al acercar.
+- **Modo navegación** (botón GPS, abajo a la derecha): el mapa gira con el autobús y lo deja en la
+  parte de abajo para ver más calle por delante; se mueve suave entre posiciones; el zoom cambia
+  con la velocidad; lo recorrido queda en gris y las flechas sólo salen por delante; avisa de los
+  giros ("En 150 m: gira a la derecha"), calculados del trazado (sin nombres de calle, que el CRTM
+  no publica; en rotondas son aproximados). La pantalla no se apaga mientras está activo.
+- **GPS**: un panel enseña la próxima parada,
   a cuántos metros va, la siguiente, si está suprimida y si hay una nota tuya cerca. Funciona en
   Android, iPhone y en la web (por https, pidiendo permiso de ubicación). Con la pantalla
   apagada no sigue.
@@ -149,7 +155,7 @@ Requisitos: Flutter 3.50 (stable) y Android SDK.
 
 ```bash
 flutter pub get
-flutter test                 # 40 pruebas: GTFS, 26 líneas, detección de línea, calendario, festivos oficiales, GPX/desvíos, notas, datos dañados, arranque de la app
+flutter test                 # 42 pruebas: GTFS, 26 líneas, detección de línea, calendario, festivos oficiales, GPX/desvíos, notas, datos dañados, arranque de la app
 flutter build apk --release  # → build/app/outputs/flutter-apk/app-release.apk
 ```
 
