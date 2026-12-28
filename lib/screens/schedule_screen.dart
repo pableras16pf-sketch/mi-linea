@@ -95,8 +95,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               child: Text(
                   app.missingHolidayData(_day)
                       ? 'No hay festivos oficiales cargados para ${_day.year}. Márcalos tú.'
-                      : 'Festivos oficiales de ${_day.year} incluidos. '
-                          'Si falta alguno, márcalo.',
+                      : app.missingLocalHolidays(_day) != null
+                          ? 'Festivos de la Comunidad de ${_day.year} incluidos. Faltan las 2 fiestas '
+                              'locales de ${app.missingLocalHolidays(_day)} (aún sin publicar): márcalas tú.'
+                          : 'Festivos oficiales de ${_day.year} incluidos. '
+                              'Si falta alguno, márcalo.',
                   style: const TextStyle(color: Colors.amber, fontSize: 13)),
             ),
             TextButton(

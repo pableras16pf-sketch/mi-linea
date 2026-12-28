@@ -36,10 +36,23 @@ class AppState extends ChangeNotifier {
       : warnings = warnings ?? [if (store.loadError != null) store.loadError!],
         index = index ?? const [],
         server = server ?? AvisosServer(const ServerConfig('', '')) {
-    _cache[keyOf(line)] = line;
+    _cache[keyFor(line)] = line;
   }
 
-  static String keyOf(LineData l) => l.shortName.toUpperCase();
+  /// Identificador de una línea: el del índice (PI2, 446, PARLA-1...).
+  /// Las de Getafe usan su número, como antes, para no perder datos guardados.
+  String keyFor(LineData l) {
+    for (final e in index) {
+      if (e.routeId == l.routeId) return e.key;
+    }
+    return l.shortName.toUpperCase();
+  }
+
+  /// Identificador de la línea que se está viendo (notas, avisos, rutas...).
+  String get lineKey => keyFor(line);
+
+  /// Nombre para enseñar: "PI2", "446", "1 · Parla".
+  String get lineLabel => entry?.label ?? line.shortName;
 
   static Future<AppState> load() async {
     final store = await AppStore.open();
@@ -68,7 +81,7 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  LineIndexEntry? get entry => entryFor(keyOf(line));
+  LineIndexEntry? get entry => entryFor(lineKey);
 
   static String _key(String key) => 'linea_datos_$key';
 
@@ -117,8 +130,8 @@ class AppState extends ChangeNotifier {
       throw Exception('El portal del CRTM respondió ${resp.statusCode}');
     }
     final json = await compute(_extractJson, (resp.bodyBytes, line.shortName, line.routeId));
-    if (json == null) throw Exception('La línea ${line.shortName} ya no aparece en el GTFS');
-    final key = keyOf(line);
+    if (json == null) throw Exception('La línea $lineLabel ya no aparece en el GTFS');
+    final key = lineKey;
     await (await SharedPreferences.getInstance()).setString(_key(key), jsonEncode(json));
     line = LineData.fromJson(json);
     _cache[key] = line;
@@ -156,7 +169,7 @@ class AppState extends ChangeNotifier {
             0,
             ErrorReport(
               id: newId(),
-              line: line.shortName,
+              line: lineKey,
               kind: 'app',
               text: text,
               createdAt: now,
@@ -257,7 +270,7 @@ class AppState extends ChangeNotifier {
     await store.save();
   }
 
-  LineConfig get config => lineConfigFor(line.shortName, municipality: entry?.municipality);
+  LineConfig get config => lineConfigFor(lineKey, municipality: entry?.municipality);
 
   /// Festivo oficial de ese día para esta línea (Comunidad de Madrid + local).
   OfficialHoliday? officialHoliday(DateTime day) => officialHolidayOn(day, config.municipality);
@@ -276,6 +289,12 @@ class AppState extends ChangeNotifier {
 
   /// ¿Faltan festivos oficiales para el año de [day]?
   bool missingHolidayData(DateTime day) => !officialHolidayYears.contains(day.year);
+
+  /// Municipio de la línea cuyas fiestas locales faltan para ese año, o null.
+  String? missingLocalHolidays(DateTime day) {
+    final m = config.municipality;
+    return m != null && !hasLocalHolidays(m, day.year) ? m : null;
+  }
 
   /// Expediciones del día teniendo en cuenta los festivos: según la línea,
   /// sin servicio o con el horario de domingo.

@@ -90,7 +90,7 @@ class _RouteScreenState extends State<RouteScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final line = app.line;
-    final key = AppState.keyOf(line);
+    final key = app.lineKey;
     if (_lineKey != key) {
       _lineKey = key;
       _patternId = null;
@@ -132,7 +132,7 @@ class _RouteScreenState extends State<RouteScreen> {
 
     Widget body;
     if (_showMap) {
-      final notes = app.store.notes.where((n) => n.line == line.shortName);
+      final notes = app.store.notes.where((n) => n.line == app.lineKey);
       body = Stack(children: [
         BaseMap(
           key: ValueKey('${line.routeId}|${pattern.id}'),
@@ -297,7 +297,7 @@ class _RouteScreenState extends State<RouteScreen> {
       }
       // Notas cerca por delante (a menos de 200 m).
       final pos = _pos!;
-      for (final note in app.store.notes.where((x) => x.line == app.line.shortName)) {
+      for (final note in app.store.notes.where((x) => x.line == app.lineKey)) {
         if (distanceM(pos.latitude, pos.longitude, note.lat, note.lon) < 200) {
           lines.add(Text('Nota cerca: ${note.text}',
               maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, color: Colors.amber)));

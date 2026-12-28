@@ -18,7 +18,7 @@ class NotesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final line = app.line;
-    final notes = app.store.notes.where((n) => n.line == line.shortName).toList()
+    final notes = app.store.notes.where((n) => n.line == app.lineKey).toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final sups = app.store.suppressions.where((s) => s.activeOn(today())).toList();
 
@@ -86,8 +86,8 @@ class NotesScreen extends StatelessWidget {
 
   Future<void> _export(BuildContext context) async {
     final app = AppScope.of(context);
-    final text = app.store.exportNotes(app.line.shortName);
-    final name = 'notas_${app.line.shortName}.json';
+    final text = app.store.exportNotes(app.lineKey);
+    final name = 'notas_${app.lineKey}.json';
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -117,7 +117,7 @@ class NotesScreen extends StatelessWidget {
                         name: name, mimeType: 'application/json')
                   ],
                   fileNameOverrides: [name],
-                  text: 'Notas de la línea ${app.line.shortName} (app Mi Línea)',
+                  text: 'Notas de la línea ${app.lineLabel} (app Mi Línea)',
                 ));
               } catch (_) {
                 if (context.mounted) {

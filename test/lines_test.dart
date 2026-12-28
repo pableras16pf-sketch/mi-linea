@@ -37,10 +37,16 @@ List<TrackPoint> walk(List<List<double>> shape) {
 }
 
 void main() {
-  test('el índice tiene las 26 líneas de Getafe y cada una su fichero', () {
+  test('el índice tiene las líneas de VCM-402 y VCM-403 y cada una su fichero', () {
     final index = readIndex();
-    expect(index.length, 26);
-    expect(index.where((e) => e.isUrban).length, 10);
+    expect(index.length, 39);
+    expect(index.where((e) => e.concession == 'VCM-402').length, 20);
+    expect(index.where((e) => e.concession == 'VCM-403').length, 17);
+    expect(index.where((e) => e.isUrban && e.municipality == 'Getafe').length, 10);
+    expect(index.where((e) => e.isUrban && e.municipality == 'Parla').map((e) => e.key),
+        ['PARLA-1', 'PARLA-2', 'PARLA-3']);
+    expect(index.map((e) => e.key).toSet().length, index.length, reason: 'claves repetidas');
+    expect(index.map((e) => e.routeId).toSet().length, index.length);
     for (final e in index) {
       final l = readLine(e.key);
       expect(l.routeId, e.routeId);
@@ -99,5 +105,20 @@ void main() {
     await tester.runAsync(() => app.selectLine('4'));
     expect(app.config.municipality, 'Getafe');
     expect(app.canRefresh, isTrue);
+
+    // La 1 de Parla no se confunde con la 1 de Getafe.
+    await tester.runAsync(() => app.selectLine('1'));
+    expect(app.lineKey, '1');
+    expect(app.lineLabel, '1');
+    await tester.runAsync(() => app.selectLine('PARLA-1'));
+    expect(app.line.shortName, '1');
+    expect(app.lineKey, 'PARLA-1');
+    expect(app.lineLabel, '1 · Parla');
+    expect(app.config.municipality, 'Parla');
+    expect(app.officialHoliday(DateTime(2027, 5, 17)), isNull); // local de Getafe no aplica en Parla
+    expect(app.missingLocalHolidays(DateTime(2027, 6, 1)), 'Parla');
+    expect(app.canRefresh, isTrue);
+    await tester.runAsync(() => app.selectLine('PI2'));
+    expect(app.missingLocalHolidays(DateTime(2027, 6, 1)), isNull);
   });
 }

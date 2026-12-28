@@ -172,7 +172,7 @@ Future<void> editErrorDialog(BuildContext context, {ErrorReport? existing, Strin
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (stopName != null) Text('Parada: $stopName', style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text('Línea ${existing?.line ?? app.line.shortName}'),
+            Text('Línea ${app.entryFor(existing?.line ?? app.lineKey)?.label ?? existing?.line}'),
             const SizedBox(height: 8),
             if (!mine)
               Padding(
@@ -301,7 +301,7 @@ Future<void> editErrorDialog(BuildContext context, {ErrorReport? existing, Strin
         0,
         ErrorReport(
           id: newId(),
-          line: app.line.shortName,
+          line: app.lineKey,
           stopId: sid,
           kind: kind,
           text: text.text.trim(),
@@ -436,7 +436,7 @@ Future<void> _joinDialog(BuildContext context) async {
 
 Future<void> _createDialog(BuildContext context) async {
   final app = AppScope.of(context);
-  final name = TextEditingController(text: 'Conductores ${app.line.shortName}');
+  final name = TextEditingController(text: 'Conductores ${app.lineLabel}');
   final alias = TextEditingController(text: app.store.alias);
   final ok = await showDialog<bool>(
     context: context,

@@ -40,10 +40,23 @@ No hay notificaciones con la app cerrada.
 
 ## Líneas
 
-26 líneas que pasan por Getafe (`tool/lines.json`). Se cambia de línea tocando el título, arriba:
+39 líneas (`tool/lines.json`). Se cambia de línea tocando el título, arriba. El selector las
+agrupa por concesión del CRTM:
 
-- **Urbanas de Getafe (10):** 1, 2, 3A, 3B, 4, 5, 6, 7, PI1, PI2.
-- **Interurbanas (16):** 428, 441, 442, 443, 444, 446, 447, 448, 450, 455, 462, 468, 488, N801, N805, N807.
+- **VCM-402 Madrid–Getafe–Alcorcón (20):** urbanas de Getafe 1, 2, 3A, 3B, 4, 5, 6, 7, PI1, PI2;
+  interurbanas 441, 442, 443, 444, 446, 447, 448, 450, N801, N805.
+- **VCM-403 Madrid–Parla–Yunclillos (17):** urbanas de Parla 1, 2, 3; interurbanas 432, 455,
+  460, 461, 462, 463, 464, 466, 468, 469, 470, 471, N806, N807.
+- **Otras que pasan por Getafe (2):** 428, 488.
+
+Qué líneas forman cada concesión no viene en el GTFS del CRTM (todas figuran a nombre del
+Consorcio). La relación sale de la Wikipedia (*Avanza Movilidad Integral*, edición del
+26/11/2026); las páginas de Avanza no se pudieron leer. Si alguna línea sobra o falta, se
+cambia en `tool/lines.json`.
+
+Las urbanas de Parla tienen los mismos números que las de Getafe: por dentro se llaman
+`PARLA-1`, `PARLA-2`, `PARLA-3` y en pantalla "1 · Parla". Las fiestas locales de Parla de 2027
+no estaban publicadas: la app avisa y se marcan a mano.
 
 Las urbanas se pueden actualizar desde la app (unos 9 MB). Las interurbanas no, porque el
 fichero del CRTM pesa 74 MB: se actualizan regenerando los datos y publicando una versión nueva.

@@ -1,31 +1,242 @@
 {
-  "_comentario": "Líneas que lleva la app. kind: urbano | interurbano. municipality: municipio cuyas fiestas locales se aplican (null = sólo las de la Comunidad). route_id del GTFS del CRTM.",
-  "lines": [
-    {"routeId": "9__PI2__065_", "kind": "urbano", "municipality": "Getafe"},
-    {"routeId": "9__PI1__065_", "kind": "urbano", "municipality": "Getafe"},
-    {"routeId": "9__1__065_", "kind": "urbano", "municipality": "Getafe"},
-    {"routeId": "9__2__065_", "kind": "urbano", "municipality": "Getafe"},
-    {"routeId": "9__3_A_065_", "kind": "urbano", "municipality": "Getafe"},
-    {"routeId": "9__3_B_065_", "kind": "urbano", "municipality": "Getafe"},
-    {"routeId": "9__4__065_", "kind": "urbano", "municipality": "Getafe"},
-    {"routeId": "9__5__065_", "kind": "urbano", "municipality": "Getafe"},
-    {"routeId": "9__6__065_", "kind": "urbano", "municipality": "Getafe"},
-    {"routeId": "9__7__065_", "kind": "urbano", "municipality": "Getafe"},
-    {"routeId": "8__428___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8__441___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8__442___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8__443___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8__444___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8__446___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8__447___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8__448___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8__450___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8__455___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8__462___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8__468___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8__488___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8_N_801___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8_N_805___", "kind": "interurbano", "municipality": null},
-    {"routeId": "8_N_807___", "kind": "interurbano", "municipality": null}
-  ]
+ "_comentario": "Líneas que lleva la app. kind: urbano | interurbano. municipality: municipio cuyas fiestas locales se aplican (null = sólo las de la Comunidad). concession: concesión del CRTM (VCM-402 Madrid-Getafe-Alcorcón, VCM-403 Madrid-Parla-Yunclillos; null = otras). key: nombre del fichero si el número coincide con otra línea. Lista de líneas por concesión según es.wikipedia.org/wiki/Avanza_Movilidad_Integral (edición del 26/11/2026); el CRTM no publica esa relación en el GTFS.",
+ "lines": [
+  {
+   "routeId": "9__PI2__065_",
+   "kind": "urbano",
+   "municipality": "Getafe",
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "9__PI1__065_",
+   "kind": "urbano",
+   "municipality": "Getafe",
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "9__1__065_",
+   "kind": "urbano",
+   "municipality": "Getafe",
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "9__2__065_",
+   "kind": "urbano",
+   "municipality": "Getafe",
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "9__3_A_065_",
+   "kind": "urbano",
+   "municipality": "Getafe",
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "9__3_B_065_",
+   "kind": "urbano",
+   "municipality": "Getafe",
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "9__4__065_",
+   "kind": "urbano",
+   "municipality": "Getafe",
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "9__5__065_",
+   "kind": "urbano",
+   "municipality": "Getafe",
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "9__6__065_",
+   "kind": "urbano",
+   "municipality": "Getafe",
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "9__7__065_",
+   "kind": "urbano",
+   "municipality": "Getafe",
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "8__441___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "8__442___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "8__443___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "8__444___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "8__446___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "8__447___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "8__448___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "8__450___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "8_N_801___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "8_N_805___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-402"
+  },
+  {
+   "routeId": "9__1__106_",
+   "kind": "urbano",
+   "municipality": "Parla",
+   "concession": "VCM-403",
+   "key": "PARLA-1"
+  },
+  {
+   "routeId": "9__2__106_",
+   "kind": "urbano",
+   "municipality": "Parla",
+   "concession": "VCM-403",
+   "key": "PARLA-2"
+  },
+  {
+   "routeId": "9__3__106_",
+   "kind": "urbano",
+   "municipality": "Parla",
+   "concession": "VCM-403",
+   "key": "PARLA-3"
+  },
+  {
+   "routeId": "8__432___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8__455___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8__460___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8__461___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8__462___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8__463___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8__464___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8__466___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8__468___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8__469___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8__470___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8__471___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8_N_806___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8_N_807___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": "VCM-403"
+  },
+  {
+   "routeId": "8__428___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": null
+  },
+  {
+   "routeId": "8__488___",
+   "kind": "interurbano",
+   "municipality": null,
+   "concession": null
+  }
+ ]
 }

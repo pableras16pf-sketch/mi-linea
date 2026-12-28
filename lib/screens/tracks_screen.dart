@@ -45,7 +45,7 @@ class TracksScreen extends StatelessWidget {
           leading: const Icon(Icons.timeline),
           title: Text(t.name.isEmpty ? 'Ruta sin nombre' : t.name),
           subtitle: Text([
-            'Línea ${t.lineKey ?? AppState.keyOf(app.line)}',
+            'Línea ${app.entryFor(t.lineKey ?? app.lineKey)?.label ?? t.lineKey}',
             if (t.author.isNotEmpty) 'De ${t.author}',
             t.recordedAt != null ? 'Grabada ${fmtDate(t.recordedAt!.toLocal())}' : 'Sin fecha de grabación',
             '${t.points.length} puntos',
@@ -73,7 +73,7 @@ class TracksScreen extends StatelessWidget {
     }
     final matches = detectLines(gpx.points, app.index);
     final best = matches.isNotEmpty && matches.first.pct >= 30 ? matches.first.line.key : null;
-    var lineKey = best ?? AppState.keyOf(app.line);
+    var lineKey = best ?? app.lineKey;
     final author = TextEditingController();
     final name = TextEditingController(text: gpx.name.isNotEmpty ? gpx.name : file.name);
     final ok = await showDialog<bool>(
@@ -90,7 +90,7 @@ class TracksScreen extends StatelessWidget {
               const SizedBox(height: 12),
               Text(best == null
                   ? 'No se parece claramente a ninguna línea. Elige con cuál compararla:'
-                  : 'Parece la línea $best (${matches.first.pct.round()} % de la ruta va por ella). '
+                  : 'Parece la línea ${app.entryFor(best)?.label ?? best} (${matches.first.pct.round()} % de la ruta va por ella). '
                       'Cámbiala si no es:'),
               DropdownButton<String>(
                 isExpanded: true,
@@ -99,7 +99,7 @@ class TracksScreen extends StatelessWidget {
                   for (final m in matches)
                     DropdownMenuItem(
                       value: m.line.key,
-                      child: Text('${m.line.shortName} · ${m.pct.round()} % · ${m.line.longName}',
+                      child: Text('${m.line.label} · ${m.pct.round()} % · ${m.line.longName}',
                           overflow: TextOverflow.ellipsis),
                     ),
                 ],
@@ -151,7 +151,7 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
   Future<void> _load() async {
     final app = AppScope.of(context);
     try {
-      final key = widget.track.lineKey ?? AppState.keyOf(app.line);
+      final key = widget.track.lineKey ?? app.lineKey;
       final line = await app.lineFor(key);
       final cmp = compareTrack(widget.track, line); // una sola vez, no en cada repintado
       if (mounted) {
@@ -243,7 +243,7 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
             ),
           ),
         ListTile(
-          title: Text('Línea ${line.shortName} · ${pattern?.name ?? '—'}'),
+          title: Text('Línea ${app.entryFor(app.keyFor(line))?.label ?? line.shortName} · ${pattern?.name ?? '—'}'),
           subtitle: Text('${cmp.onRoutePct.toStringAsFixed(0)} % de la grabación va por el recorrido oficial · '
               'cubre el ${cmp.coveragePct.toStringAsFixed(0)} % del trazado oficial'),
         ),

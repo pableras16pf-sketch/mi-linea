@@ -34,7 +34,7 @@ class _InfoScreenState extends State<InfoScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        Text('Línea ${line.shortName}', style: Theme.of(context).textTheme.titleLarge),
+        Text('Línea ${app.lineLabel}', style: Theme.of(context).textTheme.titleLarge),
         Text(line.longName),
         const SizedBox(height: 12),
         Text('Versión de los datos: ${line.meta.feedVersion}'),
@@ -73,6 +73,11 @@ class _InfoScreenState extends State<InfoScreen> {
               h.scope == HolidayScope.regional || h.municipality == app.config.municipality))
             h.source
         }.join('; ')}.', style: const TextStyle(fontSize: 12)),
+        if (app.missingLocalHolidays(today()) != null)
+          Text(
+              'Faltan las fiestas locales de ${app.missingLocalHolidays(today())} de ${today().year}: '
+              'no las he encontrado publicadas. Márcalas en Horarios.',
+              style: const TextStyle(fontSize: 12, color: Colors.amber)),
         if (app.store.holidays.isNotEmpty)
           Text('Marcados por ti: ${app.store.holidays.length}', style: const TextStyle(fontSize: 12)),
         const Divider(height: 32),

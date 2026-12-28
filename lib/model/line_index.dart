@@ -4,6 +4,9 @@ class LineIndexEntry {
   final String key; // nombre del fichero: assets/lines/<key>.json
   final String routeId, shortName, longName, kind, color;
   final String? municipality;
+
+  /// Concesión del CRTM (VCM-402, VCM-403...) o null.
+  final String? concession;
   final String lastServiceDate;
 
   /// Trazados muy simplificados (unos 15 m) para detectar la línea de un GPX.
@@ -20,12 +23,16 @@ class LineIndexEntry {
     required this.kind,
     required this.color,
     required this.municipality,
+    this.concession,
     required this.lastServiceDate,
     required this.shapes,
     required this.bbox,
   });
 
   bool get isUrban => kind == 'urbano';
+
+  /// Nombre para enseñar: "PI2", "446", "1 · Parla".
+  String get label => key == shortName.toUpperCase() ? shortName : '$shortName · ${municipality ?? key}';
 
   Map<String, dynamic> toJson() => {
         'key': key,
@@ -35,6 +42,7 @@ class LineIndexEntry {
         'kind': kind,
         'color': color,
         'municipality': municipality,
+        'concession': concession,
         'lastServiceDate': lastServiceDate,
         'shapes': shapes,
         'bbox': bbox,
@@ -48,6 +56,7 @@ class LineIndexEntry {
         kind: j['kind'] ?? 'urbano',
         color: j['color'] ?? '',
         municipality: j['municipality'],
+        concession: j['concession'],
         lastServiceDate: j['lastServiceDate'] ?? '',
         shapes: [
           for (final s in j['shapes'] as List)

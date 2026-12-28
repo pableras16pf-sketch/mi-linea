@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show FlutterError, PlatformDispatcher;
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
+import 'model/line_index.dart';
 import 'screens/errors_screen.dart';
 import 'screens/info_screen.dart';
 import 'screens/notes_screen.dart';
@@ -88,7 +89,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final line = AppScope.of(context).line;
     const pages = [
       RouteScreen(),
       ScheduleScreen(),
@@ -101,7 +101,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         title: InkWell(
           onTap: () => showLinePicker(context),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text('Línea ${line.shortName}'),
+            Text('Línea ${AppScope.of(context).lineLabel}'),
             const Icon(Icons.arrow_drop_down),
           ]),
         ),
@@ -157,7 +157,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 /// Lista de líneas para elegir: urbanas de Getafe e interurbanas.
 Future<void> showLinePicker(BuildContext context) async {
   final app = AppScope.of(context);
-  final current = AppState.keyOf(app.line);
+  final current = app.lineKey;
   final key = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -167,20 +167,28 @@ Future<void> showLinePicker(BuildContext context) async {
       initialChildSize: 0.7,
       maxChildSize: 0.95,
       builder: (ctx, sc) => ListView(controller: sc, children: [
-        for (final group in const [('urbano', 'Urbanas de Getafe'), ('interurbano', 'Interurbanas')]) ...[
-          ListTile(title: Text(group.$2, style: Theme.of(ctx).textTheme.titleMedium)),
-          for (final e in app.index.where((e) => e.kind == group.$1))
-            ListTile(
-              selected: e.key == current,
-              leading: CircleAvatar(
-                backgroundColor: _color(e.color),
-                child: Text(e.shortName,
-                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+        for (final (title, filter) in <(String, bool Function(LineIndexEntry))>[
+          ('VCM-402 · Urbanas de Getafe', (e) => e.concession == 'VCM-402' && e.isUrban),
+          ('VCM-402 · Interurbanas (Madrid-Getafe-Alcorcón)', (e) => e.concession == 'VCM-402' && !e.isUrban),
+          ('VCM-403 · Urbanas de Parla', (e) => e.concession == 'VCM-403' && e.isUrban),
+          ('VCM-403 · Interurbanas (Madrid-Parla-Yunclillos)', (e) => e.concession == 'VCM-403' && !e.isUrban),
+          ('Otras líneas que pasan por Getafe', (e) => e.concession == null),
+        ])
+          if (app.index.any(filter)) ...[
+            ListTile(title: Text(title, style: Theme.of(ctx).textTheme.titleMedium)),
+            for (final e in app.index.where(filter))
+              ListTile(
+                selected: e.key == current,
+                leading: CircleAvatar(
+                  backgroundColor: _color(e.color),
+                  child: Text(e.shortName,
+                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                ),
+                title: Text(e.longName, maxLines: 2, overflow: TextOverflow.ellipsis),
+                subtitle: e.municipality != null && e.isUrban ? Text('Urbana de ${e.municipality}') : null,
+                onTap: () => Navigator.pop(ctx, e.key),
               ),
-              title: Text(e.longName, maxLines: 2, overflow: TextOverflow.ellipsis),
-              onTap: () => Navigator.pop(ctx, e.key),
-            ),
-        ],
+          ],
       ]),
     ),
   );

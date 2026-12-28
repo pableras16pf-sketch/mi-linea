@@ -80,3 +80,7 @@ OfficialHoliday? officialHolidayOn(DateTime day, String? municipality) {
   }
   return null;
 }
+
+/// ¿Hay fiestas locales cargadas de [municipality] para [year]?
+bool hasLocalHolidays(String municipality, int year) => officialHolidays.any((h) =>
+    h.scope != HolidayScope.regional && h.municipality == municipality && h.date.startsWith('$year'));

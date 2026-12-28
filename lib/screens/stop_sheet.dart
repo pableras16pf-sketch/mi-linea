@@ -183,7 +183,7 @@ Future<void> addNoteDialog(BuildContext context,
               if (text.text.trim().isEmpty) return;
               app.store.notes.add(Note(
                 id: newId(),
-                line: app.line.shortName,
+                line: app.lineKey,
                 stopId: stopId,
                 lat: lat,
                 lon: lon,

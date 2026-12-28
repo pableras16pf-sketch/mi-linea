@@ -51,7 +51,7 @@ Future<void> main(List<String> args) async {
         stderr.writeln('AVISO: ${l['routeId']} no está en el GTFS $kind');
         continue;
       }
-      final key = line.shortName.toUpperCase();
+      final key = (l['key'] as String?) ?? line.shortName.toUpperCase();
       final json = jsonEncode(line.toJson());
       File('${outDir.path}/$key.json').writeAsStringSync(json);
       final all = [for (final p in line.patterns) ...p.shape];
@@ -63,6 +63,7 @@ Future<void> main(List<String> args) async {
         kind: kind,
         color: line.color,
         municipality: l['municipality'] as String?,
+        concession: l['concession'] as String?,
         lastServiceDate: line.lastServiceDate,
         shapes: [
           for (final p in line.patterns)
