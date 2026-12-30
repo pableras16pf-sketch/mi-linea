@@ -4,23 +4,38 @@ class LineMeta {
   final String feedVersion;
   final String generatedAt;
   final String sourceUrl;
+
+  /// Versión de las correcciones que aplica la app al generar los datos
+  /// ([dataRevision] en gtfs/extract.dart). 0 = anteriores a que existiera.
+  final int revision;
   LineMeta({
     required this.publisher,
     required this.feedVersion,
     required this.generatedAt,
     required this.sourceUrl,
+    this.revision = 0,
   });
+
+  /// Si estos datos son más nuevos que [o] o iguales: manda la versión del
+  /// CRTM y, con la misma, la de nuestras correcciones.
+  bool atLeast(LineMeta o) {
+    final c = feedVersion.compareTo(o.feedVersion);
+    return c != 0 ? c > 0 : revision >= o.revision;
+  }
+
   Map<String, dynamic> toJson() => {
         'publisher': publisher,
         'feedVersion': feedVersion,
         'generatedAt': generatedAt,
         'sourceUrl': sourceUrl,
+        'revision': revision,
       };
   factory LineMeta.fromJson(Map<String, dynamic> j) => LineMeta(
         publisher: j['publisher'] ?? '',
         feedVersion: j['feedVersion'] ?? '',
         generatedAt: j['generatedAt'] ?? '',
         sourceUrl: j['sourceUrl'] ?? '',
+        revision: (j['revision'] as num?)?.toInt() ?? 0,
       );
 }
 

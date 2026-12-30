@@ -137,7 +137,11 @@ misma (`lib/model/holidays.dart`):
   se corrigen al generar los datos sólo si encajan con las paradas de al lado.
 - **Festivos marcados a mano**: para otros municipios, años sin datos o cambios. En las urbanas
   valen para todo el municipio; en las interurbanas, sólo para esa línea. No se pasan con las
-  notas: cada conductor marca los suyos.
+  notas: cada conductor marca los suyos. Los marcados con versiones anteriores a la 1.1.0 no
+  guardaban la línea y pasan todos a **Getafe**: si alguno era de Parla o de una interurbana,
+  hay que quitarlo en una urbana de Getafe y marcarlo en su línea.
+- **Nocturnas (N801, N805, N806, N807)**: la plantilla del 8/12/2026 fue un martes; la madrugada
+  del domingo puede llevar otras salidas. La app lo avisa. Falta confirmarlo con conductores.
 - **Cada año** hay que añadir los festivos nuevos: la Comunidad publica su decreto hacia
   septiembre u octubre, y los locales salen después en el BOCM.
 
@@ -174,7 +178,7 @@ Requisitos: Flutter 3.50 (stable) y Android SDK.
 
 ```bash
 flutter pub get
-flutter test                 # 55 pruebas: GTFS, 39 líneas, detección de línea, calendario, festivos oficiales, plantilla de domingos, GPX/desvíos, guía GPS (todas las variantes, sentido contrario), notas, avisos compartidos, datos dañados, arranque de la app
+flutter test                 # 63 pruebas: GTFS, 39 líneas, detección de línea, calendario, festivos oficiales, plantilla de domingos, GPX/desvíos, guía GPS (todas las variantes, sentido contrario), notas, avisos compartidos, datos dañados, arranque de la app
 flutter build apk --release  # → build/app/outputs/flutter-apk/app-release.apk
 ```
 

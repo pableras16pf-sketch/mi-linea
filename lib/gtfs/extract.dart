@@ -2,6 +2,12 @@ import '../geo/simplify.dart';
 import '../model/line.dart';
 import 'csv.dart';
 
+/// Súbelo en uno cada vez que cambie cómo se corrigen o preparan los datos y
+/// se regeneren con el mismo GTFS: así los de la app sustituyen a los que el
+/// conductor descargó antes con esa misma versión del CRTM.
+/// 1: horas desplazadas una hora corregidas.
+const dataRevision = 1;
+
 /// Extrae una línea de un GTFS (ficheros ya descomprimidos como texto).
 /// [files] usa como clave el nombre del fichero: 'routes.txt', 'trips.txt', ...
 /// Busca por [routeId] si se da; si no, por nombre corto ([routeShortName]).
@@ -193,7 +199,8 @@ Map<String, LineData> extractLines(
           publisher: publisher,
           feedVersion: feedVersion,
           generatedAt: generatedAt,
-          sourceUrl: sourceUrl),
+          sourceUrl: sourceUrl,
+          revision: dataRevision),
       routeId: rid,
       shortName: r['route_short_name']!,
       longName: r['route_long_name'] ?? '',

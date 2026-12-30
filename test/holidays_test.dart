@@ -82,6 +82,23 @@ void mainDomingos() {
     expect(app.scheduleNote(DateTime(2027, 1, 12)), isNull);
   });
 
+  test('nocturnas: la nota avisa de que la madrugada del domingo puede ser distinta', () async {
+    final domingo = DateTime(2027, 1, 10);
+    expect((await _app('N807')).scheduleNote(domingo), contains('Línea nocturna'));
+    expect((await _app('441')).scheduleNote(domingo), isNot(contains('nocturna')));
+  });
+
+  test('datos descargados o de la app: gana el GTFS más nuevo y, si es el mismo, la corrección', () {
+    LineMeta m(String feed, int rev) =>
+        LineMeta(publisher: '', feedVersion: feed, generatedAt: '', sourceUrl: '', revision: rev);
+    expect(m('20261205', 0).atLeast(m('20261205', 1)), isFalse); // descargados sin corregir
+    expect(m('20261205', 1).atLeast(m('20261205', 1)), isTrue);
+    expect(m('20270110', 0).atLeast(m('20261205', 1)), isTrue);
+    expect(m('20261101', 1).atLeast(m('20261205', 1)), isFalse);
+    expect(_read('441').meta.revision, dataRevision);
+    expect(LineMeta.fromJson({'feedVersion': '20261205'}).revision, 0); // copias antiguas
+  });
+
   test('líneas que no circularon el 8/12/2026: sin servicio, diciéndolo', () async {
     final app = await _app('5');
     final domingo = DateTime(2027, 1, 10);

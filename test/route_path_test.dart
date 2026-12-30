@@ -224,4 +224,179 @@ void main() {
     expect(f2.confirming, isFalse);
     expect(f2.alongM, greaterThan(r.lengthM / 2));
   });
+
+  /// Conduce la guía por [r] sin rumbo del GPS, a una lectura por segundo.
+  LiveFix Function(double along, {double speed}) driver(RoutePath r) {
+    final g = LiveGuide(r);
+    var t = DateTime(2027);
+    return (along, {speed = 10}) {
+      final pt = r.pointAt(along.clamp(0, r.lengthM));
+      return g.update(pt[0], pt[1], speed: speed, time: t = t.add(const Duration(seconds: 1)));
+    };
+  }
+
+  test('guía: segunda vuelta de un circular sin apagar el GPS, sin avisar de sentido contrario', () {
+    final idx = jsonDecode(File('assets/lines/index.json').readAsStringSync()) as List;
+    var checked = 0;
+    for (final e in idx) {
+      final l = readLine(e['key']);
+      for (final p in l.patterns.where((p) => p.stops.first == p.stops.last)) {
+        final r = buildRoutePath(p, l.stopById);
+        final go = driver(r);
+        for (var a = 0.0; a <= r.lengthM; a += 10) {
+          go(a);
+        }
+        for (var i = 0; i < 60; i++) {
+          go(r.lengthM, speed: 0); // parado en cabecera
+        }
+        for (var a = 0.0; a <= 1500; a += 10) {
+          final f = go(a);
+          expect(f.wrongWay, isFalse, reason: '${e['key']} ${p.id} en $a m');
+          if (a > 200) expect(f.alongM, closeTo(a, 60), reason: '${e['key']} ${p.id}');
+        }
+        checked++;
+      }
+    }
+    expect(checked, greaterThan(3));
+  });
+
+  test('guía: el aviso de sentido contrario se quita al volver a avanzar', () {
+    final l = readLine('446');
+    final r = buildRoutePath(l.patterns.first, l.stopById);
+    final go = driver(r);
+    final m = r.lengthM / 2;
+    for (var a = m - 500; a < m; a += 10) {
+      go(a);
+    }
+    // Retroceso corto (una maniobra): no llega a avisar.
+    for (var a = m; a > m - 120; a -= 10) {
+      expect(go(a).wrongWay, isFalse);
+    }
+    LiveFix? f;
+    for (var a = m - 120; a > m - 350; a -= 10) {
+      f = go(a);
+    }
+    expect(f!.wrongWay, isTrue);
+    for (var a = m - 350; a < m - 260; a += 10) {
+      f = go(a);
+    }
+    expect(f!.wrongWay, isFalse); // sigue por detrás de donde llegó, pero avanza
+  });
+
+  /// Todas las variantes de todas las líneas, para los casos de abajo.
+  Iterable<(String, RoutePath)> allRoutes() sync* {
+    for (final e in jsonDecode(File('assets/lines/index.json').readAsStringSync()) as List) {
+      final l = readLine(e['key']);
+      for (final p in l.patterns) {
+        yield ('${e['key']} ${p.id}', buildRoutePath(p, l.stopById));
+      }
+    }
+  }
+
+  test('guía: tras esperar en una parada sin lecturas del GPS, sigue en la misma pasada', () {
+    var checked = 0;
+    final fails = <String>[];
+    for (final (name, r) in allRoutes()) {
+      for (final wait in [60, 600]) {
+        for (final s in r.stopAlong.where((s) => s > 200 && s < r.lengthM - 200)) {
+          final g = LiveGuide(r);
+          var t = DateTime(2027);
+          LiveFix at(double a, double v, int secs) {
+            final pt = r.pointAt(a);
+            t = t.add(Duration(seconds: secs));
+            return g.update(pt[0], pt[1],
+                speed: v, heading: (r.bearingAt(a) * 180 / math.pi + 360) % 360, time: t);
+          }
+
+          // Encendido con rumbo; si aquí hay dos pasadas aún sin aclarar, no cuenta.
+          LiveFix? f;
+          for (var a = s - 190; a <= s; a += 10) {
+            f = at(a, 8, 1);
+          }
+          if (f!.confirming || (f.alongM - s).abs() > 40) continue;
+          at(s + 4, 3, wait); // el GPS sólo avisa al moverse
+          for (var a = s + 10; a < s + 100; a += 6) {
+            f = at(a, 6, 1);
+          }
+          checked++;
+          if ((f!.alongM - s - 94).abs() > 60 || f.wrongWay) fails.add('$name en ${s.round()} ($wait s): ${f.alongM.round()}');
+        }
+      }
+    }
+    expect(checked, greaterThan(4000));
+    expect(fails, isEmpty);
+  });
+
+  test('guía: volver a cabecera (sin GPS o por otra calle) no es ir en sentido contrario', () {
+    for (final (name, r) in allRoutes()) {
+      for (final byOtherStreet in [false, true]) {
+        final g = LiveGuide(r);
+        var t = DateTime(2027);
+        LiveFix at(double lat, double lon, double v, [int secs = 1]) =>
+            g.update(lat, lon, speed: v, time: t = t.add(Duration(seconds: secs)));
+        for (var a = math.max(0.0, r.lengthM - 1000); a <= r.lengthM; a += 10) {
+          final pt = r.pointAt(a);
+          at(pt[0], pt[1], 10);
+        }
+        final s = r.points.first;
+        if (byOtherStreet) {
+          for (var i = 0; i < 20; i++) {
+            at(s[0] + 0.05, s[1] + 0.05, 10, 30); // a unos 7 km del recorrido o de la cabecera
+          }
+        }
+        for (var i = 0; i < 30; i++) {
+          final f = at(s[0], s[1], 0, i == 0 ? 1800 : 1);
+          expect(f.wrongWay, isFalse, reason: '$name otra calle=$byOtherStreet');
+        }
+      }
+    }
+  });
+
+  test('guía: una lectura mala estando parado no deja puesto el aviso', () {
+    for (final (name, r) in allRoutes()) {
+      for (final jump in [120.0, 160.0, 200.0, 400.0]) {
+        final g = LiveGuide(r);
+        var t = DateTime(2027);
+        final m = r.lengthM / 2;
+        LiveFix at(double a, double v, [double acc = 10]) {
+          final pt = r.pointAt(a);
+          return g.update(pt[0], pt[1], speed: v, accuracy: acc, time: t = t.add(const Duration(seconds: 1)));
+        }
+
+        for (var a = m - 300; a <= m; a += 10) {
+          at(a, 10);
+        }
+        at(m, 0);
+        at(m + jump, jump); // velocidad calculada del propio salto
+        for (var i = 0; i < 20; i++) {
+          expect(at(m, i == 0 ? jump : 0).wrongWay, isFalse, reason: '$name salto de $jump m');
+        }
+      }
+    }
+  });
+
+  test('guía: todas las variantes recorridas al revés acaban avisando', () {
+    final rnd = math.Random(5);
+    final missed = <String>[];
+    final secs = {true: <int>[], false: <int>[]};
+    for (final (name, r) in allRoutes()) {
+      for (final withHeading in [true, false]) {
+        final g = LiveGuide(r);
+        var t = DateTime(2027), n = 0, ok = false;
+        for (var a = r.lengthM - 50; a > 0 && !ok; a -= 10, n++) {
+          final pt = r.pointAt(a);
+          final e = (rnd.nextDouble() - 0.5) * 16 / 111320;
+          ok = g.update(pt[0] + e, pt[1] + e,
+              heading: withHeading ? (r.bearingAt(a) * 180 / math.pi + 540) % 360 : null,
+              speed: 10, time: t = t.add(const Duration(seconds: 1))).wrongWay;
+        }
+        ok ? secs[withHeading]!.add(n) : missed.add('$name rumbo=$withHeading');
+      }
+    }
+    expect(missed, isEmpty);
+    int median(List<int> l) => (l..sort())[l.length ~/ 2];
+    printOnFailure('$secs');
+    expect(median(secs[true]!), lessThan(10));
+    expect(median(secs[false]!), lessThan(30));
+  });
 }

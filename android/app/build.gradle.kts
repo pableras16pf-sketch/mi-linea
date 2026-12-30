@@ -53,13 +53,27 @@ android {
 
     buildTypes {
         release {
+            // Sin clave queda sin firmar; la comprobación de abajo lo para antes.
             signingConfig = signingConfigs.findByName("release")
-                ?: throw GradleException(
-                    "Falta android/key.properties con la clave de firma propia. " +
-                        "Mira la sección «Firmar el APK» del README. No se firma con la clave " +
-                        "de depuración para no obligar a desinstalar al actualizar."
-                )
         }
+    }
+}
+
+// Sólo se exige la clave cuando se va a generar un APK o AAB de release:
+// para desarrollar (debug, profile, análisis) no hace falta.
+gradle.taskGraph.whenReady {
+    val release = setOf(
+        "assembleRelease", "bundleRelease", "installRelease",
+        "packageRelease", "packageReleaseBundle", "signReleaseBundle",
+    )
+    if (keyProps.getProperty("storeFile") == null &&
+        allTasks.any { it.project == project && it.name in release }
+    ) {
+        throw GradleException(
+            "Falta android/key.properties con la clave de firma propia. " +
+                "Mira la sección «Firmar el APK» del README. No se firma con la clave " +
+                "de depuración para no obligar a desinstalar al actualizar."
+        )
     }
 }
 

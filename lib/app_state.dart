@@ -100,7 +100,7 @@ class AppState extends ChangeNotifier {
     if (saved != null) {
       try {
         final s = LineData.fromJson(jsonDecode(saved));
-        if (s.meta.feedVersion.compareTo(bundled.meta.feedVersion) >= 0) return s;
+        if (s.meta.atLeast(bundled.meta)) return s;
         await prefs.remove(_key(key)); // la de la app es más nueva
       } catch (e) {
         warnings.add('Los horarios descargados de la línea $key no se pudieron leer ($e). '
@@ -365,6 +365,7 @@ class AppState extends ChangeNotifier {
   /// Explicación del horario de ese día cuando no sale tal cual del GTFS, o
   /// cuando el GTFS parece tener un error. null si no hace falta.
   String? scheduleNote(DateTime day) {
+    final isNightLine = RegExp(r'^N\d').hasMatch(line.shortName);
     final notes = <String>[];
     if (usesTemplate(day)) {
       final tpl = holidayTemplate;
@@ -378,7 +379,9 @@ class AppState extends ChangeNotifier {
             ? 'Sin servicio según los datos del $d: el CRTM no publica horario de domingo para '
                 'esta línea y ese festivo no circuló.'
             : 'Horario de domingos y festivos según los datos del $d: el CRTM no publica '
-                'horario de domingo para esta línea. Sin confirmar que siga vigente.');
+                'horario de domingo para esta línea. Sin confirmar que siga vigente.'
+                '${isNightLine ? ' Línea nocturna: ese festivo fue un martes y la madrugada '
+                    'del domingo puede llevar otras salidas. Confírmalas en la cochera.' : ''}');
       }
     }
     if (line.overlapOn(day)) {

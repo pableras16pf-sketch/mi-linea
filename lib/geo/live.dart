@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'geo.dart';
 import 'route_path.dart';
 
 /// Dónde va el autobús respecto al recorrido, a partir de la posición GPS.
@@ -34,10 +35,17 @@ class LiveGuide {
 
   double? _last; // metros recorridos en la última lectura aceptada
   DateTime? _lastTime;
-  double _maxAlong = 0; // lo más lejos que ha llegado
+  double? _lastLat, _lastLon; // posición de esa lectura
+  var _wasOff = false; // la última lectura estaba fuera del recorrido
+  double _high = 0; // lo más lejos que ha llegado en el tramo actual
+  double _low = 0; // lo más atrás que ha ido desde entonces
   int _jump = 0; // lecturas seguidas que apuntan lejos de donde iba
   double? _jumpAlong;
   DateTime? _wrongSince;
+
+  /// Circular: acaba donde empieza, así que al terminar puede dar otra vuelta.
+  late final bool _circular = path.points.length > 1 &&
+      distanceM(path.points.first[0], path.points.first[1], path.points.last[0], path.points.last[1]) < 100;
 
   /// Cuánto margen se da antes de dar una parada por pasada.
   static const passedM = 25.0;
@@ -50,6 +58,8 @@ class LiveGuide {
   LiveFix update(double lat, double lon,
       {double? heading, double speed = 0, double accuracy = 10, DateTime? time}) {
     time ??= DateTime.now();
+    // Una lectura mala puede dar cientos de m/s al calcular la velocidad.
+    speed = speed.isFinite ? speed.clamp(0.0, 30.0) : 0;
     final acc = accuracy.isFinite && accuracy > 0 ? math.min(accuracy, 60.0) : 10.0;
     final maxD = math.max(60.0, 3 * acc + 30);
     final gpsHead = heading != null && heading >= 0 && speed >= headingSpeed ? heading * math.pi / 180 : null;
@@ -62,21 +72,32 @@ class LiveGuide {
       // sin saltar lejos de donde iba si se sabe.
       (along, off) = path.project(lat, lon, near: _last);
       if (_last != null && off > 150) (along, off) = path.project(lat, lon);
+      _wasOff = true;
     } else if (_last == null) {
       (along, off, confirming) = _firstFix(cands, gpsHead, speed, time);
     } else {
       final dt = _lastTime == null ? 5.0 : math.max(1.0, time.difference(_lastTime!).inMilliseconds / 1000);
-      final ahead = math.max(speed, 8.0) * dt * 1.5 + 3 * acc + 60; // puerta hacia delante
+      // Tras un hueco sin lecturas (parado en una parada, app en segundo
+      // plano) no vale velocidad × tiempo: se mira lo que se ha movido.
+      final gap = dt > 3;
+      final disp = _lastLat == null ? 0.0 : distanceM(_lastLat!, _lastLon!, lat, lon);
+      final expected = gap ? math.min(disp, math.max(speed, 8.0) * dt) : speed * dt;
+      final reach = math.max(speed, 8.0) * dt * 1.5;
+      final ahead = (gap ? math.min(reach, disp * 2.5) : reach) + 3 * acc + 60; // puerta hacia delante
       final back = 3 * acc + 40; // ruido hacia atrás
+      // Metros avanzados hasta [a]. En un circular ya terminado, volver a
+      // salir de la cabecera es seguir adelante, no retroceder toda la línea.
+      double advance(double a) =>
+          _circular && _last! > path.lengthM - 40 && a < 300 ? a + path.lengthM - _last! : a - _last!;
       double score((double, double) c) {
         final (a, d) = c;
         var s = d;
-        final da = a - _last!;
+        final da = advance(a);
         if (da > ahead) s += (da - ahead) * 0.5 + 150;
         if (da < 0) s += -da * 0.4; // ir hacia atrás cuesta: el autobús avanza
         // Preferir avanzar lo que da la velocidad (en lazos y rotondas las dos
         // pasadas están en el mismo sitio y sólo esto las distingue).
-        s += (da - speed * dt).abs() * 0.15;
+        s += (da - expected).abs() * 0.15;
         if (da < -back) s += (-back - da) * 0.5 + 60;
         if (gpsHead != null && _angle(gpsHead, path.bearingAt(a)) > math.pi / 3) s += 80;
         return s;
@@ -84,40 +105,44 @@ class LiveGuide {
 
       final ranked = [...cands]..sort((x, y) => score(x).compareTo(score(y)));
       (along, off) = ranked.first;
-      final da = along - _last!;
+      var da = advance(along);
+      var accepted = false; // salto grande dado por bueno
       if (da > ahead || da < -back - 300) {
-        // Salto grande: sólo se acepta si se repite (se cambió de sitio, se
-        // cortó el GPS). Mientras, se sigue en la pasada más próxima.
-        if (_jumpAlong != null && (along - _jumpAlong!).abs() < ahead + 100) {
-          _jump++;
-        } else {
-          _jump = 1;
-        }
+        // Salto grande: sólo se acepta si se repite (se cambió de sitio) o si
+        // ha habido un hueco sin GPS. Mientras, se sigue en la pasada más
+        // próxima y, si no la hay (lectura mala), donde estaba.
+        _jump = _jumpAlong != null && (along - _jumpAlong!).abs() < ahead + 100 ? _jump + 1 : 1;
         _jumpAlong = along;
-        if (_jump < 3) {
+        accepted = gap || _jump >= 3;
+        if (!accepted) {
           final near = cands.reduce((x, y) => (x.$1 - _last!).abs() < (y.$1 - _last!).abs() ? x : y);
-          if ((near.$1 - _last!).abs() <= ahead + back) (along, off) = near;
+          final dn = near.$1 - _last!;
+          (along, off) = dn <= ahead && dn >= -back ? near : (_last!, off);
+          da = advance(along);
         }
       } else {
         _jump = 0;
         _jumpAlong = null;
       }
+      // Se ha recolocado, no ha ido marcha atrás: retrocede más de lo posible,
+      // vuelve de fuera del recorrido o ha pasado un rato sin GPS.
+      if (accepted || along < _last! - ahead || _wasOff || (dt > 30 && da < -back)) _restart(along);
+      _wasOff = false;
     }
 
-    // Sentido contrario: vuelve atrás de forma neta o el rumbo del GPS va
-    // opuesto al del recorrido, sostenido unos segundos.
+    // Sentido contrario: retrocede de forma neta o el rumbo del GPS va opuesto
+    // al del recorrido, en los dos casos sostenido unos segundos. En cuanto
+    // vuelve a avanzar 60 m se olvida lo retrocedido (un desvío, una maniobra).
     var wrongWay = false;
     if (!confirming && off < maxD) {
-      if (along > _maxAlong) _maxAlong = along;
-      final backNet = _maxAlong - along;
-      final opposite = gpsHead != null && _angle(gpsHead, path.bearingAt(along)) > 2 * math.pi / 3;
-      final forwardOk = gpsHead != null && _angle(gpsHead, path.bearingAt(along)) < math.pi / 3;
-      if (forwardOk) {
-        _wrongSince = null;
-        if (backNet > 0 && _last != null && along >= _last!) _maxAlong = along;
-      } else if (backNet >= 150 || opposite) {
+      if (_last == null) _restart(along);
+      if (along > _high && acc <= 30) _high = _low = along;
+      if (along < _low) _low = along;
+      final diff = gpsHead == null ? null : _angle(gpsHead, path.bearingAt(along));
+      if (along - _low >= 60 || (diff != null && diff < math.pi / 3)) _restart(along);
+      if (_high - along >= 150 || (diff != null && diff > 2 * math.pi / 3)) {
         _wrongSince ??= time;
-        wrongWay = backNet >= 150 || time.difference(_wrongSince!).inSeconds >= 5;
+        wrongWay = time.difference(_wrongSince!).inSeconds >= 5;
       } else {
         _wrongSince = null;
       }
@@ -126,6 +151,8 @@ class LiveGuide {
     if (!confirming) {
       _last = along;
       _lastTime = time;
+      _lastLat = lat;
+      _lastLon = lon;
     }
 
     int? next;
@@ -158,13 +185,14 @@ class LiveGuide {
     // y de cada grupo se queda la más próxima al punto.
     final sorted = [...raw]..sort((x, y) => x.$1.compareTo(y.$1));
     final cands = <(double, double)>[];
+    var groupEnd = 0.0;
     for (final c in sorted) {
-      if (cands.isNotEmpty && c.$1 - _groupEnd < 80) {
+      if (cands.isNotEmpty && c.$1 - groupEnd < 80) {
         if (c.$2 < cands.last.$2) cands[cands.length - 1] = c;
       } else {
         cands.add(c);
       }
-      _groupEnd = c.$1;
+      groupEnd = c.$1;
     }
     final best = cands.reduce((x, y) => x.$2 <= y.$2 ? x : y);
     final close = cands.where((c) => c.$2 <= best.$2 + 25).toList();
@@ -194,14 +222,21 @@ class LiveGuide {
     return (best.$1, best.$2, true);
   }
 
-  double _groupEnd = 0;
   List<(double, double)>? _pending;
   DateTime? _pendingTime;
+
+  /// Empieza a contar desde aquí el avance y el retroceso.
+  void _restart(double along) {
+    _high = _low = along;
+    _wrongSince = null;
+  }
 
   void reset() {
     _last = null;
     _lastTime = null;
-    _maxAlong = 0;
+    _lastLat = _lastLon = null;
+    _wasOff = false;
+    _high = _low = 0;
     _jump = 0;
     _jumpAlong = null;
     _wrongSince = null;

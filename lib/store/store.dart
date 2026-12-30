@@ -140,7 +140,7 @@ class ErrorReport {
 
   /// Lo que se manda al servidor: si cambia mientras se envía, hay que
   /// volver a mandarlo.
-  String get sendFingerprint => '$kind|$text|$status|$shared|$deleted|$stopId|$line';
+  String get sendFingerprint => jsonEncode([kind, text, status, shared, deleted, stopId, stopName, line, author]);
 
   factory ErrorReport.fromJson(Map<String, dynamic> j) => ErrorReport(
         id: j['id'],
