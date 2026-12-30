@@ -15,7 +15,12 @@ double distanceM(double lat1, double lon1, double lat2, double lon2) {
 
 /// Distancia en metros de un punto a un segmento (proyección local plana,
 /// válida para distancias cortas como las de una ciudad).
-double distanceToSegmentM(
+double distanceToSegmentM(double lat, double lon, double lat1, double lon1, double lat2, double lon2) =>
+    projectToSegment(lat, lon, lat1, lon1, lat2, lon2).$1;
+
+/// Proyección de un punto sobre un segmento: (distancia en metros, posición
+/// en el segmento de 0 a 1).
+(double, double) projectToSegment(
     double lat, double lon, double lat1, double lon1, double lat2, double lon2) {
   final k = math.cos(_rad(lat));
   double x(double lo) => _rad(lo) * k * _earthRadius;
@@ -28,7 +33,7 @@ double distanceToSegmentM(
   var t = len2 == 0 ? 0.0 : ((px - ax) * dx + (py - ay) * dy) / len2;
   t = t.clamp(0.0, 1.0);
   final cx = ax + t * dx, cy = ay + t * dy;
-  return math.sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+  return (math.sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy)), t);
 }
 
 /// Distancia mínima en metros de un punto a una polilínea [[lat, lon], ...].

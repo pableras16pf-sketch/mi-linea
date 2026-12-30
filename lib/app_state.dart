@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show compute;
@@ -30,6 +31,10 @@ class AppState extends ChangeNotifier {
   final List<String> warnings;
   /// Servidor de avisos compartidos (puede estar sin configurar).
   final AvisosServer server;
+
+  /// El conductor está navegando con el GPS: no se sacan mensajes que tapen
+  /// el panel de la próxima parada (los avisos nuevos se ven en el contador).
+  bool navigating = false;
 
   AppState(this.line, this.store,
       {List<String>? warnings, List<LineIndexEntry>? index, AvisosServer? server})
@@ -85,19 +90,24 @@ class AppState extends ChangeNotifier {
 
   static String _key(String key) => 'linea_datos_$key';
 
-  /// Usa la versión descargada si existe; si no, la que viene con la app.
+  /// Usa la versión más nueva entre la descargada y la que trae la app: una
+  /// versión nueva de la app puede traer datos más recientes que los que se
+  /// descargaron hace tiempo.
   static Future<LineData> _loadLine(String key, List<String> warnings) async {
-    final saved = (await SharedPreferences.getInstance()).getString(_key(key));
+    final prefs = await SharedPreferences.getInstance();
+    final bundled = LineData.fromJson(jsonDecode(await rootBundle.loadString('assets/lines/$key.json')));
+    final saved = prefs.getString(_key(key));
     if (saved != null) {
       try {
-        return LineData.fromJson(jsonDecode(saved));
+        final s = LineData.fromJson(jsonDecode(saved));
+        if (s.meta.feedVersion.compareTo(bundled.meta.feedVersion) >= 0) return s;
+        await prefs.remove(_key(key)); // la de la app es más nueva
       } catch (e) {
         warnings.add('Los horarios descargados de la línea $key no se pudieron leer ($e). '
             'Se usan los que trae la app: actualízalos desde ⓘ.');
       }
     }
-    final txt = await rootBundle.loadString('assets/lines/$key.json');
-    return LineData.fromJson(jsonDecode(txt));
+    return bundled;
   }
 
   /// Datos de otra línea (para comparar una ruta GPX), sin cambiar la actual.
@@ -129,12 +139,15 @@ class AppState extends ChangeNotifier {
     if (resp.statusCode != 200) {
       throw Exception('El portal del CRTM respondió ${resp.statusCode}');
     }
-    final json = await compute(_extractJson, (resp.bodyBytes, line.shortName, line.routeId));
-    if (json == null) throw Exception('La línea $lineLabel ya no aparece en el GTFS');
-    final key = lineKey;
+    // Se apunta la línea al empezar: si el conductor cambia de línea durante
+    // la descarga, los datos se guardan con la suya, no con la nueva.
+    final key = lineKey, label = lineLabel, short = line.shortName, routeId = line.routeId;
+    final json = await compute(_extractJson, (resp.bodyBytes, short, routeId));
+    if (json == null) throw Exception('La línea $label ya no aparece en el GTFS');
     await (await SharedPreferences.getInstance()).setString(_key(key), jsonEncode(json));
-    line = LineData.fromJson(json);
-    _cache[key] = line;
+    final fresh = LineData.fromJson(json);
+    _cache[key] = fresh;
+    if (lineKey == key) line = fresh;
     notifyListeners();
   }
 
@@ -194,6 +207,7 @@ class AppState extends ChangeNotifier {
   bool get inGroup => store.groupCode != null;
 
   var _syncing = false;
+  var _syncAgain = false; // se pidió otra mientras había una en curso
   bool get syncing => _syncing;
 
   /// Último problema de conexión con el servidor (null si fue bien).
@@ -204,7 +218,11 @@ class AppState extends ChangeNotifier {
 
   /// Sincroniza los avisos compartidos. Devuelve null si no tocaba.
   Future<SyncResult?> sync() async {
-    if (!serverReady || !inGroup || _syncing) return null;
+    if (_syncing) {
+      _syncAgain = true; // un cambio de ahora se manda en cuanto acabe esta
+      return null;
+    }
+    if (!serverReady || !inGroup) return null;
     _syncing = true;
     notifyListeners();
     try {
@@ -219,6 +237,10 @@ class AppState extends ChangeNotifier {
     } finally {
       _syncing = false;
       notifyListeners();
+      if (_syncAgain) {
+        _syncAgain = false;
+        unawaited(sync());
+      }
     }
   }
 
@@ -275,8 +297,13 @@ class AppState extends ChangeNotifier {
   /// Festivo oficial de ese día para esta línea (Comunidad de Madrid + local).
   OfficialHoliday? officialHoliday(DateTime day) => officialHolidayOn(day, config.municipality);
 
-  /// Festivo marcado a mano por el conductor (otros municipios, cambios...).
-  bool isUserHoliday(DateTime day) => store.holidays.contains(ymd(day));
+  /// A quién afecta un festivo marcado a mano: al municipio en las urbanas
+  /// (todas sus líneas) y sólo a esta línea en las interurbanas, que no
+  /// heredan la fiesta local de un pueblo del recorrido.
+  String get holidayScope => config.municipality ?? lineKey;
+
+  /// Festivo marcado a mano por el conductor (fiestas locales, cambios...).
+  bool isUserHoliday(DateTime day) => store.holidays.contains('${ymd(day)}@$holidayScope');
 
   bool isHoliday(DateTime day) => isUserHoliday(day) || officialHoliday(day) != null;
 
@@ -296,18 +323,75 @@ class AppState extends ChangeNotifier {
     return m != null && !hasLocalHolidays(m, day.year) ? m : null;
   }
 
-  /// Expediciones del día teniendo en cuenta los festivos: según la línea,
-  /// sin servicio o con el horario de domingo.
+  /// Fecha del GTFS que sirve de plantilla de domingos y festivos para esta
+  /// línea, o null si la línea tiene domingo propio o no hay plantilla.
+  String? get holidayTemplate => line.hasRegularSunday
+      ? null
+      : line.holidayTemplateDate(knownHolidayDates) ?? entry?.holidayTemplate;
+
+  bool _beyondData(DateTime day) {
+    final last = line.lastServiceDate;
+    return last.isNotEmpty && ymd(day).compareTo(last) > 0;
+  }
+
+  /// Horario de domingo y festivo: el de la línea si lo tiene; si no, el del
+  /// último festivo publicado en el GTFS (plantilla), que puede estar vacío.
+  List<TripData> _sundayTrips(DateTime day) {
+    if (line.hasRegularSunday) return line.tripsAsWeekday(day, DateTime.sunday);
+    final tpl = holidayTemplate;
+    if (tpl == null || _beyondData(day)) return const [];
+    return line.tripsOn(parseYmd(tpl)!);
+  }
+
+  /// ¿Ese día se usa la plantilla porque la línea no trae domingo propio?
+  bool usesTemplate(DateTime day) {
+    if (line.hasRegularSunday) return false;
+    if (isHoliday(day)) return config.holidayPolicy == HolidayPolicy.sundaySchedule;
+    return day.weekday == DateTime.sunday && line.tripsOn(day).isEmpty;
+  }
+
+  /// Expediciones del día teniendo en cuenta domingos y festivos.
   List<TripData> tripsOn(DateTime day) {
-    if (!isHoliday(day)) return line.tripsOn(day);
-    return switch (config.holidayPolicy) {
-      HolidayPolicy.noService => const [],
-      HolidayPolicy.sundaySchedule => line.tripsAsWeekday(day, DateTime.sunday),
-    };
+    if (isHoliday(day)) {
+      return switch (config.holidayPolicy) {
+        HolidayPolicy.noService => const [],
+        HolidayPolicy.sundaySchedule => _sundayTrips(day),
+      };
+    }
+    if (usesTemplate(day)) return _sundayTrips(day);
+    return line.tripsOn(day);
+  }
+
+  /// Explicación del horario de ese día cuando no sale tal cual del GTFS, o
+  /// cuando el GTFS parece tener un error. null si no hace falta.
+  String? scheduleNote(DateTime day) {
+    final notes = <String>[];
+    if (usesTemplate(day)) {
+      final tpl = holidayTemplate;
+      if (tpl == null) {
+        notes.add('El CRTM no publica horario de domingos ni festivos para esta línea.');
+      } else if (_beyondData(day)) {
+        notes.add('Fecha posterior a los datos del CRTM (válidos hasta ${fmtDate(parseYmd(line.lastServiceDate)!)}).');
+      } else {
+        final d = fmtDate(parseYmd(tpl)!);
+        notes.add(line.tripsOn(parseYmd(tpl)!).isEmpty
+            ? 'Sin servicio según los datos del $d: el CRTM no publica horario de domingo para '
+                'esta línea y ese festivo no circuló.'
+            : 'Horario de domingos y festivos según los datos del $d: el CRTM no publica '
+                'horario de domingo para esta línea. Sin confirmar que siga vigente.');
+      }
+    }
+    if (line.overlapOn(day)) {
+      notes.add('Ojo: los datos del CRTM traen este día dos horarios superpuestos '
+          '(${line.tripsOn(day).length} expediciones, mucho más que el resto de laborables). '
+          'Puede ser un error del CRTM: confirma las salidas en la cochera.');
+    }
+    return notes.isEmpty ? null : notes.join('\n');
   }
 
   Future<void> setHoliday(DateTime day, bool value) {
-    value ? store.holidays.add(ymd(day)) : store.holidays.remove(ymd(day));
+    final k = '${ymd(day)}@$holidayScope';
+    value ? store.holidays.add(k) : store.holidays.remove(k);
     return changed();
   }
 

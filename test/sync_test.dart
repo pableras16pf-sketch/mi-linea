@@ -15,8 +15,12 @@ class FakeSupabase {
   var clock = DateTime.utc(2026, 12, 27, 8);
   var calls = 0;
 
+  /// Se llama antes de atender cada función (para simular cambios a mitad).
+  void Function(String fn)? before;
+
   http.Client client(String key) => MockClient((req) async {
         calls++;
+        before?.call(req.url.path.split('/').last);
         if (req.headers['apikey'] != key) return http.Response('{"message":"Invalid API key"}', 401);
         final fn = req.url.path.split('/').last;
         final a = jsonDecode(req.body) as Map<String, dynamic>;
@@ -174,6 +178,43 @@ void main() {
   test('dos móviles comparten avisos (servidor imitado)', () async {
     final fake = FakeSupabase();
     await twoPhones(() => AvisosServer(const ServerConfig('https://x.supabase.co', 'k'), client: fake.client('k')));
+  });
+
+  test('una corrección hecha mientras se envía no se pierde', () async {
+    final fake = FakeSupabase();
+    AvisosServer connect() => AvisosServer(const ServerConfig('https://x.supabase.co', 'k'), client: fake.client('k'));
+    final a = Phone(await AppStore.open(backend: MemoryBackend()), connect());
+    final b = Phone(await AppStore.open(backend: MemoryBackend()), connect());
+    final code = await a.server.createGroup('G');
+    a.store.groupCode = code;
+    b.store.groupCode = code;
+    final e = a.add('Parada 50 m más adelante');
+    // Mientras se manda, el conductor lo corrige.
+    fake.before = (fn) {
+      if (fn == 'enviar_aviso' && e.text.startsWith('Parada 50')) {
+        e
+          ..text = 'Parada 100 m más adelante, tras la rotonda'
+          ..dirty = true;
+      }
+    };
+    await a.sync();
+    fake.before = null;
+    expect(e.text, 'Parada 100 m más adelante, tras la rotonda');
+    expect(e.dirty, isTrue); // sigue pendiente: lo enviado era lo viejo
+    await a.sync();
+    expect(e.dirty, isFalse);
+    await b.sync();
+    expect(b.store.errors.single.text, 'Parada 100 m más adelante, tras la rotonda');
+  });
+
+  test('los avisos exportados a fichero no entran como del grupo', () async {
+    final st = await AppStore.open(backend: MemoryBackend());
+    st.errors.add(ErrorReport(id: 'x1', line: 'PI2', kind: 'otro', text: 't', createdAt: DateTime(2026),
+        token: newToken(), shared: true));
+    final txt = st.exportNotes('PI2');
+    final st2 = await AppStore.open(backend: MemoryBackend());
+    st2.importNotes(txt);
+    expect(st2.errors.single.shared, isFalse);
   });
 
   test('la clave pública mala se rechaza con un mensaje claro', () async {

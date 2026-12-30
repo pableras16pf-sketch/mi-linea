@@ -47,18 +47,16 @@ void main() {
     expect(backend.backup, '{"notes": [ roto');
   });
 
-  test('festivos: se guardan y se comparten con las notas', () async {
+  test('festivos: se guardan con su ámbito y no se comparten con las notas', () async {
     final backend = MemoryBackend();
     final s = await AppStore.open(backend: backend);
-    s.holidays.add('20270106');
+    s.holidays.add('20270106@Getafe');
     await s.save();
     final r = await AppStore.open(backend: backend);
-    expect(r.holidays, {'20270106'});
+    expect(r.holidays, {'20270106@Getafe'});
 
     final b = AppStore();
     b.importNotes(r.exportNotes('PI2'));
-    expect(b.holidays, {'20270106'});
-    expect(() => b.importNotes('{"tipo":"notas_linea_conductor","holidays":["mal"]}'), returnsNormally);
-    expect(b.holidays, {'20270106'}); // las fechas mal formadas se ignoran
+    expect(b.holidays, isEmpty); // cada conductor marca los suyos
   });
 }

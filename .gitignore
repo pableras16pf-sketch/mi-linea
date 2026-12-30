@@ -47,3 +47,11 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 dist/
+
+# Clave de firma de Android: NUNCA al repositorio
+/android/key.properties
+*.jks
+*.keystore
+
+# Informes de Gradle
+/android/build/

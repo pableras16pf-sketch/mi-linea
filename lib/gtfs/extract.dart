@@ -102,7 +102,7 @@ Map<String, LineData> extractLines(
       service: t['service_id']!,
       pattern: p.id,
       headsign: t['trip_headsign'] ?? '',
-      times: st.map((e) => e.$3).toList(),
+      times: fixHourShifts(st.map((e) => e.$3).toList()),
     ));
   }
 
@@ -211,4 +211,26 @@ Map<String, LineData> extractLines(
 int parseGtfsTime(String t) {
   final p = t.trim().split(':');
   return int.parse(p[0]) * 3600 + int.parse(p[1]) * 60 + int.parse(p[2]);
+}
+
+/// Corrige horas de paso desplazadas justo una hora, un fallo que trae el GTFS
+/// del CRTM en unas pocas expediciones: una parada que va una hora por detrás
+/// (o por delante) de sus vecinas. Sólo se corrige si con ±1 h la hora encaja
+/// entre la anterior y la siguiente; si no, se deja como está.
+List<int> fixHourShifts(List<int> t) {
+  for (var i = 1; i < t.length; i++) {
+    final prev = t[i - 1];
+    final next = i + 1 < t.length ? t[i + 1] : null;
+    final ok = next == null ? t[i] >= prev : t[i] >= prev && t[i] <= next;
+    if (ok) continue;
+    for (final d in const [3600, -3600]) {
+      final v = t[i] + d;
+      final fits = v >= prev && (next == null ? v - prev <= 3600 : v <= next);
+      if (fits) {
+        t[i] = v;
+        break;
+      }
+    }
+  }
+  return t;
 }

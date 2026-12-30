@@ -23,16 +23,19 @@ Future<SyncResult> syncReports(AppStore store, AvisosServer server) async {
 
   // 1. Mandar
   for (final e in [...store.errors.where((e) => e.shared && (e.dirty || e.deleted))]) {
+    // Si el conductor lo cambia mientras se envía, sigue pendiente: no se da
+    // por enviado ni se pisa luego con lo que hay en el servidor.
+    final before = e.sendFingerprint;
     try {
       if (e.deleted) {
         if (e.mine) await server.delete(code, e.id, e.token!);
         store.errors.remove(e);
       } else if (e.mine) {
         await server.send(code, e);
-        e.dirty = false;
+        if (e.sendFingerprint == before) e.dirty = false;
       } else {
         await server.setStatus(code, e.id, e.status);
-        e.dirty = false;
+        if (e.sendFingerprint == before) e.dirty = false;
       }
       res.sent++;
     } on ServerException catch (err) {

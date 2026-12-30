@@ -63,9 +63,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               Text(_showAnyway
                   ? 'Abajo, el horario normal de este día de la semana.'
                   : app.config.holidayPolicy == HolidayPolicy.noService
-                      ? 'La línea no circula en festivo.'
-                      : 'Se muestra el horario de domingo'
-                          '${app.config.policyConfirmed ? '' : ' (sin confirmar para esta línea)'}.'),
+                      ? 'La línea no circula en festivo'
+                          '${app.config.policyConfirmed ? ' (confirmado por conductores)' : ''}.'
+                      : app.line.hasRegularSunday
+                          ? 'Se muestra el horario de domingo'
+                              '${app.config.policyConfirmed ? '' : ' (sin confirmar para esta línea)'}.'
+                          : 'Se muestra el horario de domingos y festivos (ver nota).'),
               if (app.officialHoliday(_day) case final o?)
                 Text('Fuente: ${o.source}', style: const TextStyle(fontSize: 12)),
               Wrap(spacing: 8, children: [
@@ -108,12 +111,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ),
           ]),
         ),
+      if (_showAnyway ? null : app.scheduleNote(_day) case final note?)
+        Card(
+          margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          color: Colors.blueGrey.shade800,
+          child: ListTile(
+            leading: const Icon(Icons.info_outline, color: Colors.amber),
+            title: Text(note, style: const TextStyle(fontSize: 14)),
+          ),
+        ),
       const Divider(),
       Expanded(
         child: trips.isEmpty
             ? Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(holiday ? 'Festivo: sin servicio en esta línea.' : 'No hay servicio programado este día.'),
+                  Text(holiday
+                      ? 'Festivo: sin servicio en esta línea según los datos.'
+                      : 'No hay servicio programado este día según los datos del CRTM.'),
                   const SizedBox(height: 12),
                   FilledButton.tonal(
                     child: const Text('Ir al próximo día con servicio'),
@@ -128,6 +142,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           return;
                         }
                       }
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text('No hay servicio en los próximos 60 días según los datos.')));
                     },
                   ),
                 ]),

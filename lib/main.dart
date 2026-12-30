@@ -89,12 +89,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    const pages = [
-      RouteScreen(),
-      ScheduleScreen(),
-      ShiftScreen(),
-      NotesScreen(),
-      TracksScreen(),
+    final pages = [
+      RouteScreen(active: _tab == 0),
+      const ScheduleScreen(),
+      const ShiftScreen(),
+      const NotesScreen(),
+      const TracksScreen(),
     ];
     return Scaffold(
       appBar: AppBar(

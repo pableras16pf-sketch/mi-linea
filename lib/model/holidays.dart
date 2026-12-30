@@ -40,6 +40,15 @@ const officialHolidays = <OfficialHoliday>[
   OfficialHoliday('20270517', 'Fiestas de Ntra. Sra. de los Ángeles (local)', HolidayScope.local, _getafe2027, 'Getafe'),
 ];
 
+/// Festivos conocidos para elegir la plantilla de domingos y festivos entre
+/// las fechas sueltas del GTFS (el 8/12/2026, Inmaculada, en el 20261205).
+final Set<String> knownHolidayDates = {
+  '20261208',
+  '20261225',
+  for (final h in officialHolidays)
+    if (h.scope == HolidayScope.regional) h.date,
+};
+
 /// Años para los que hay festivos oficiales cargados.
 const officialHolidayYears = {2027};
 

@@ -9,6 +9,10 @@ class LineIndexEntry {
   final String? concession;
   final String lastServiceDate;
 
+  /// Fecha del GTFS cuyo horario sirve de plantilla de domingos y festivos
+  /// (la misma para todas: 20261208), para las líneas sin datos propios.
+  final String? holidayTemplate;
+
   /// Trazados muy simplificados (unos 15 m) para detectar la línea de un GPX.
   final List<List<List<double>>> shapes;
 
@@ -25,6 +29,7 @@ class LineIndexEntry {
     required this.municipality,
     this.concession,
     required this.lastServiceDate,
+    this.holidayTemplate,
     required this.shapes,
     required this.bbox,
   });
@@ -44,6 +49,7 @@ class LineIndexEntry {
         'municipality': municipality,
         'concession': concession,
         'lastServiceDate': lastServiceDate,
+        if (holidayTemplate != null) 'holidayTemplate': holidayTemplate,
         'shapes': shapes,
         'bbox': bbox,
       };
@@ -58,6 +64,7 @@ class LineIndexEntry {
         municipality: j['municipality'],
         concession: j['concession'],
         lastServiceDate: j['lastServiceDate'] ?? '',
+        holidayTemplate: j['holidayTemplate'],
         shapes: [
           for (final s in j['shapes'] as List)
             [for (final p in s as List) [(p[0] as num).toDouble(), (p[1] as num).toDouble()]]

@@ -62,16 +62,26 @@ class RoutePath {
     for (var i = 0; i < points.length - 1; i++) {
       if (near != null && (along[i + 1] < near - 300 || along[i] > near + 3000)) continue;
       final a = points[i], b = points[i + 1];
-      final d = distanceToSegmentM(lat, lon, a[0], a[1], b[0], b[1]);
+      final (d, t) = projectToSegment(lat, lon, a[0], a[1], b[0], b[1]);
       if (d < bestD) {
         bestD = d;
-        final seg = along[i + 1] - along[i];
-        final da = distanceM(a[0], a[1], lat, lon);
-        final t = seg == 0 ? 0.0 : (math.sqrt(math.max(0, da * da - d * d)) / seg).clamp(0.0, 1.0);
-        bestA = along[i] + t * seg;
+        bestA = along[i] + t * (along[i + 1] - along[i]);
       }
     }
     return (bestA, bestD);
+  }
+
+  /// Proyecciones del punto sobre cada tramo del recorrido que quede a menos
+  /// de [maxD] m: (metros desde el inicio, distancia). Ida y vuelta por la
+  /// misma calle, lazos y ramales dan proyecciones en varias zonas.
+  List<(double, double)> candidates(double lat, double lon, double maxD) {
+    final out = <(double, double)>[];
+    for (var i = 0; i < points.length - 1; i++) {
+      final a = points[i], b = points[i + 1];
+      final (d, t) = projectToSegment(lat, lon, a[0], a[1], b[0], b[1]);
+      if (d <= maxD) out.add((along[i] + t * (along[i + 1] - along[i]), d));
+    }
+    return out;
   }
 
   /// Punto del recorrido a [a] metros del inicio.

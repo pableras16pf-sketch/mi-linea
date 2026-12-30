@@ -130,10 +130,17 @@ class ErrorReport {
       };
 
   /// Para pasarlo a un compañero por fichero: sin la clave secreta.
+  /// Sin la marca de compartido: al importarlo no debe parecer un aviso del
+  /// grupo (se borraría al entrar en uno).
   Map<String, dynamic> toShareJson() => toJson()
     ..remove('token')
     ..remove('dirty')
-    ..remove('deleted');
+    ..remove('deleted')
+    ..remove('shared');
+
+  /// Lo que se manda al servidor: si cambia mientras se envía, hay que
+  /// volver a mandarlo.
+  String get sendFingerprint => '$kind|$text|$status|$shared|$deleted|$stopId|$line';
 
   factory ErrorReport.fromJson(Map<String, dynamic> j) => ErrorReport(
         id: j['id'],
@@ -268,8 +275,8 @@ class AppStore {
   Map<String, Shift> shifts = {}; // por fecha
   List<Track> tracks = [];
 
-  /// Días que el conductor marca como festivos (yyyymmdd): sin servicio.
-  /// El GTFS del CRTM no trae festivos para la Pi2.
+  /// Festivos marcados a mano: "yyyymmdd@ámbito", donde el ámbito es el
+  /// municipio (líneas urbanas) o la clave de la línea (interurbanas).
   Set<String> holidays = {};
 
   /// Avisos de error, los más nuevos primero.
@@ -318,7 +325,12 @@ class AppStore {
         (e['date'] as String): Shift.fromJson(e)
     };
     tracks = [for (final e in j['tracks'] ?? const []) Track.fromJson(e)];
-    holidays = {for (final d in j['holidays'] ?? const []) d as String};
+    // Antes se guardaba sólo la fecha y valía para todas las líneas; entonces
+    // la app era de líneas de Getafe, así que se pasan a Getafe.
+    holidays = {
+      for (final d in j['holidays'] ?? const [])
+        if (d is String) d.contains('@') ? d : '$d@Getafe'
+    };
     errors = [for (final e in j['errors'] ?? const []) ErrorReport.fromJson(e)];
     final g = j['grupo'] as Map<String, dynamic>?;
     groupCode = g?['codigo'];
@@ -347,14 +359,14 @@ class AppStore {
     await _backend?.write(jsonEncode(toJson()));
   }
 
-  /// Paquete para compartir con un compañero: notas, supresiones y festivos.
+  /// Paquete para compartir con un compañero: notas, supresiones y avisos.
+  /// Los festivos marcados a mano no se comparten: son decisión de cada uno.
   String exportNotes(String line) => const JsonEncoder.withIndent(' ').convert({
         'tipo': 'notas_linea_conductor',
         'version': 1,
         'linea': line,
         'notes': notes.where((n) => n.line == line).map((e) => e.toJson()).toList(),
         'suppressions': suppressions.map((e) => e.toJson()).toList(),
-        'holidays': (holidays.toList()..sort()),
         'errors': [
           for (final e in errors)
             if (!e.auto && !e.deleted && e.line == line) e.toShareJson()
@@ -382,12 +394,9 @@ class AppStore {
           x.stopId == s.stopId && x.from == s.from && x.until == s.until);
       if (!dup) suppressions.add(s);
     }
-    for (final d in j['holidays'] ?? const []) {
-      if (d is String && RegExp(r'^\d{8}$').hasMatch(d)) holidays.add(d);
-    }
     final errIds = errors.map((e) => e.id).toSet();
     for (final e in j['errors'] ?? const []) {
-      final r = ErrorReport.fromJson(e);
+      final r = ErrorReport.fromJson(e)..shared = false; // ficheros viejos lo traían
       if (errIds.add(r.id)) {
         errors.add(r);
         added++;

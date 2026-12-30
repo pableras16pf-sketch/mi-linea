@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -18,19 +19,28 @@ import 'line_map.dart';
 import 'stop_sheet.dart';
 
 class RouteScreen extends StatefulWidget {
-  const RouteScreen({super.key});
+  /// La pestaña se está viendo. Si no, el GPS, la animación y la pantalla
+  /// encendida se pausan para no gastar batería.
+  final bool active;
+  const RouteScreen({super.key, this.active = true});
   @override
   State<RouteScreen> createState() => _RouteScreenState();
 }
 
-class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStateMixin {
+class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   String? _patternId;
   String? _lineKey;
   var _showMap = true;
 
-  // GPS y modo navegación
+  // GPS y modo navegación. [_gpsOn]: el conductor lo ha encendido; [_gps]:
+  // la suscripción, que se corta mientras la pestaña o la app no se ven.
   final _map = MapController();
+  var _gpsOn = false;
+  var _starting = false; // pidiendo permisos: no admitir un segundo toque
   StreamSubscription<Position>? _gps;
+  Timer? _refollow; // vuelve a seguir al autobús tras mover el mapa
+  String? _suggestFor; // variante para la que se calculó la sugerencia
+  PatternData? _suggest; // variante que encaja si va en sentido contrario
   Position? _pos;
   LiveGuide? _guide;
   LiveFix? _fix;
@@ -48,31 +58,79 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
   LatLng? _fromPos, _toPos;
   double _fromHead = 0, _toHead = 0, _fromZoom = 16, _toZoom = 16;
 
-  bool get _navigating => _gps != null && _shown != null;
+  bool get _navigating => _gpsOn && _shown != null;
+  bool get _visible =>
+      widget.active && (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) == AppLifecycleState.resumed;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _gps?.cancel();
+    _refollow?.cancel();
     _anim.dispose();
     WakelockPlus.disable().catchError((_) {});
+    _setNavigating(false);
     super.dispose();
   }
 
-  Future<void> _toggleGps() async {
-    if (_gps != null) {
-      await _gps!.cancel();
+  @override
+  void didUpdateWidget(RouteScreen old) {
+    super.didUpdateWidget(old);
+    if (old.active != widget.active) _syncStream();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _syncStream();
+
+  /// Pone o quita la suscripción al GPS y la pantalla encendida según si el
+  /// GPS está encendido y la pestaña se ve. En la web el navegador suelta la
+  /// pantalla encendida al cambiar de app o recibir una llamada y no la
+  /// recupera solo: por eso se vuelve a pedir al volver.
+  void _syncStream() {
+    final want = _gpsOn && _visible;
+    if (want && _gps == null) {
+      WakelockPlus.enable().catchError((_) {});
+      _gps = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 3),
+      ).listen(_onPos, onError: (e) {
+        if (mounted) setState(() => _gpsMsg = 'El GPS no responde ($e).');
+      });
+    } else if (!want && _gps != null) {
+      _gps!.cancel();
+      _gps = null;
       _anim.stop();
       WakelockPlus.disable().catchError((_) {});
+    }
+    _setNavigating(want);
+  }
+
+  AppState? _app;
+  void _setNavigating(bool v) => _app?.navigating = v;
+
+  Future<void> _toggleGps() async {
+    if (_starting) return;
+    if (_gpsOn) {
+      _gpsOn = false;
+      _syncStream();
+      _guide?.reset();
+      _refollow?.cancel();
       setState(() {
-        _gps = null;
         _pos = null;
         _fix = null;
         _shown = null;
         _gpsMsg = null;
+        _speed = 0;
       });
       _map.rotate(0); // vuelve con el norte arriba
       return;
     }
+    _starting = true;
     setState(() => _gpsMsg = 'Buscando tu posición…');
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
@@ -82,27 +140,63 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
       var perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
       if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
-        setState(() => _gpsMsg = 'Para seguirte en el mapa hace falta permitir la ubicación '
-            '(en el navegador: icono del candado junto a la dirección).');
+        setState(() => _gpsMsg = kIsWeb
+            ? 'Para seguirte en el mapa hace falta permitir la ubicación '
+                '(icono del candado junto a la dirección de la página).'
+            : 'Para seguirte en el mapa hace falta permitir la ubicación '
+                '(Ajustes del móvil → Aplicaciones → Mi Línea → Permisos).');
         return;
       }
       _follow = true;
       _zoom = _toZoom = 17;
-      // La pantalla no se apaga mientras se navega.
-      WakelockPlus.enable().catchError((_) {});
-      _gps = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 3),
-      ).listen(_onPos, onError: (e) => setState(() => _gpsMsg = 'El GPS no responde ($e).'));
+      _guide?.reset();
+      _gpsOn = true;
+      _syncStream(); // pide también que la pantalla no se apague
       setState(() {});
     } catch (e) {
       setState(() => _gpsMsg = 'No se pudo usar el GPS en este dispositivo ($e).');
+    } finally {
+      _starting = false;
     }
   }
+
+  /// Si va en sentido contrario, busca otra variante de la línea por la que
+  /// sí vaya en su sentido (para ofrecer el cambio; nunca se cambia sola).
+  PatternData? _findOtherPattern(LineData line, PatternData current, double moveHeadRad) {
+    final p = _pos;
+    if (p == null) return null;
+    PatternData? best;
+    var bestD = 40.0;
+    for (final q in line.patterns) {
+      if (q.id == current.id) continue;
+      final path = routePathOf(q, line.stopById);
+      for (final (a, d) in path.candidates(p.latitude, p.longitude, 40)) {
+        var diff = (path.bearingAt(a) - moveHeadRad).abs() % (2 * math.pi);
+        if (diff > math.pi) diff = 2 * math.pi - diff;
+        if (diff < math.pi / 3 && d < bestD) {
+          bestD = d;
+          best = q;
+        }
+      }
+    }
+    return best;
+  }
+
+  /// El rumbo del GPS sólo vale si el GPS da también velocidad: el navegador
+  /// suele no darlo y Geolocator pone 0 (norte) en su lugar.
+  bool _gpsHeadingOk(Position p) => p.heading.isFinite && p.heading >= 0 && p.speed.isFinite && p.speed > 0.5;
+
+  LiveFix? _update(Position p) => _guide?.update(p.latitude, p.longitude,
+      heading: _gpsHeadingOk(p) ? p.heading : _moveHead,
+      speed: _speed,
+      accuracy: p.accuracy,
+      time: p.timestamp);
+
+  double? _moveHead; // rumbo del último desplazamiento claro (grados)
 
   void _onPos(Position p) {
     if (!mounted) return;
     final prev = _pos;
-    final fix = _guide?.update(p.latitude, p.longitude);
 
     // Velocidad: la del GPS o, si no la da (navegador), la calculada.
     var v = p.speed.isFinite && p.speed > 0 ? p.speed : 0.0;
@@ -111,16 +205,20 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
       if (dt > 0.3) v = distanceM(prev.latitude, prev.longitude, p.latitude, p.longitude) / dt;
     }
     _speed = _speed * 0.5 + v * 0.5;
+    if (prev != null && distanceM(prev.latitude, prev.longitude, p.latitude, p.longitude) > 8) {
+      _moveHead = (bearing([prev.latitude, prev.longitude], [p.latitude, p.longitude]) * 180 / math.pi + 360) % 360;
+    }
+    final fix = _update(p);
 
-    // Rumbo: el del recorrido si vamos por él (más estable que el del GPS);
-    // si no, el del GPS en marcha o el del último desplazamiento.
+    // Rumbo: el del recorrido si vamos por él y en su sentido (más estable que
+    // el del GPS); si no, el del GPS en marcha o el del último desplazamiento.
     var head = _toHead;
-    if (fix != null && fix.offM < 40) {
+    if (fix != null && fix.offM < 40 && !fix.wrongWay && !fix.confirming) {
       head = fix.heading * 180 / math.pi;
-    } else if (p.heading.isFinite && p.heading >= 0 && _speed > 2) {
+    } else if (_gpsHeadingOk(p) && _speed > 2) {
       head = p.heading;
-    } else if (prev != null && distanceM(prev.latitude, prev.longitude, p.latitude, p.longitude) > 8) {
-      head = bearing([prev.latitude, prev.longitude], [p.latitude, p.longitude]) * 180 / math.pi;
+    } else if (_moveHead != null) {
+      head = _moveHead!;
     }
 
     // Zoom según la velocidad: cerca en ciudad, más lejos en carretera.
@@ -196,6 +294,7 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    _app = app;
     final line = app.line;
     final key = app.lineKey;
     if (_lineKey != key) {
@@ -206,7 +305,17 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
     final path = routePathOf(pattern, line.stopById);
     if (_guide?.path != path) {
       _guide = LiveGuide(path);
-      _fix = _pos == null ? null : _guide!.update(_pos!.latitude, _pos!.longitude);
+      _fix = _pos == null ? null : _update(_pos!);
+    }
+    if (_fix?.wrongWay ?? false) {
+      if (_suggestFor != '${line.routeId}|${pattern.id}') {
+        _suggestFor = '${line.routeId}|${pattern.id}';
+        final h = _moveHead ?? (_pos?.heading ?? 0);
+        _suggest = _findOtherPattern(line, pattern, h * math.pi / 180);
+      }
+    } else {
+      _suggestFor = null;
+      _suggest = null;
     }
     final color = lineColor(line);
     final day = today();
@@ -245,13 +354,24 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
           key: ValueKey('${line.routeId}|${pattern.id}'),
           controller: _map,
           onUserMove: () {
-            if (_follow && _gps != null) setState(() => _follow = false);
+            if (!_gpsOn) return;
+            if (_follow) setState(() => _follow = false);
+            // Un toque sin querer no debe dejar de seguir al autobús: a los
+            // 10 s sin tocar el mapa vuelve solo.
+            _refollow?.cancel();
+            _refollow = Timer(const Duration(seconds: 10), () {
+              if (mounted && _gpsOn && !_follow) {
+                setState(() => _follow = true);
+                _applyCamera();
+              }
+            });
           },
           fitPoints: [
             for (final p in path.points) LatLng(p[0], p[1]),
             for (final s in stops) LatLng(s.lat, s.lon),
           ],
-          onLongPress: (p) => addNoteDialog(context, lat: p.latitude, lon: p.longitude),
+          // Navegando no: una pulsación larga sin querer abriría el teclado.
+          onLongPress: _gpsOn ? null : (p) => addNoteDialog(context, lat: p.latitude, lon: p.longitude),
           layers: [
             ...routeLayers(path, color, arrows: !_navigating || _fix == null),
             if (_navigating && _fix != null) ...[
@@ -319,20 +439,21 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
           child: Column(children: [
             const HelpTip('recorrido'),
             if (path.hasApprox) const HelpTip('tramo_aprox'),
-            if (_gps != null) const HelpTip('gps'),
+            if (_gpsOn && !_navigating) const HelpTip('gps'),
           ]),
         ),
         Positioned(
           right: 12,
-          bottom: _gps != null || _gpsMsg != null ? 150 : 16,
+          bottom: _gpsOn || _gpsMsg != null ? 150 : 16,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (_gps != null && !_follow)
+            if (_gpsOn && !_follow)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: FloatingActionButton.small(
                   heroTag: 'centrar',
                   tooltip: 'Volver a seguirme',
                   onPressed: () {
+                    _refollow?.cancel();
                     setState(() => _follow = true);
                     _applyCamera();
                   },
@@ -341,18 +462,19 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
               ),
             FloatingActionButton(
               heroTag: 'gps',
-              tooltip: _gps == null ? 'Seguir mi posición' : 'Dejar de seguir',
-              backgroundColor: _gps == null ? null : Colors.blueAccent,
-              onPressed: _toggleGps,
-              child: Icon(_gps == null ? Icons.my_location : Icons.location_disabled),
+              tooltip: !_gpsOn ? 'Seguir mi posición' : 'Dejar de seguir',
+              backgroundColor: !_gpsOn ? null : Colors.blueAccent,
+              onPressed: _starting ? null : _toggleGps,
+              child: Icon(!_gpsOn ? Icons.my_location : Icons.location_disabled),
             ),
           ]),
         ),
-        if (_gps != null || _gpsMsg != null)
-          Positioned(left: 8, right: 8, bottom: 8, child: _gpsPanel(app, pattern, stops, day)),
+        if (_gpsOn || _gpsMsg != null)
+          Positioned(left: 8, right: 8, bottom: 8, child: _gpsPanel(app, pattern, stops, day, path)),
       ]);
     } else {
-      final next = _fix?.nextStop;
+      final f = _fix;
+      final next = f == null || f.wrongWay || f.confirming ? null : f.nextStop;
       body = ListView.builder(
         itemCount: stops.length,
         itemBuilder: (context, i) {
@@ -387,11 +509,44 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
   }
 
   /// Panel de abajo con la guía: próxima parada, siguiente, avisos útiles.
-  Widget _gpsPanel(AppState app, PatternData pattern, List<StopData> stops, DateTime day) {
+  Widget _gpsPanel(AppState app, PatternData pattern, List<StopData> stops, DateTime day, RoutePath path) {
     final fix = _fix;
     final lines = <Widget>[];
     if (_gpsMsg != null) {
       lines.add(Text(_gpsMsg!, style: const TextStyle(fontSize: 16)));
+    } else if (fix != null && fix.wrongWay) {
+      // Sentido contrario: aviso grande; la próxima parada y los giros serían
+      // falsos, así que no se enseñan. Nunca se cambia de sentido solo.
+      lines.add(const Row(children: [
+        Icon(Icons.u_turn_left, size: 40, color: Colors.redAccent),
+        SizedBox(width: 8),
+        Expanded(
+          child: Text('Parece que vas en sentido contrario',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.redAccent)),
+        ),
+      ]));
+      final sug = _suggest;
+      if (sug != null) {
+        lines.add(Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: FilledButton(
+              onPressed: () => setState(() => _patternId = sug.id),
+              child: Text('Cambiar a ${patternLabel(app.line, sug)}',
+                  maxLines: 2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
+            ),
+          ),
+        ));
+      } else {
+        lines.add(const Text('Cambia el sentido en la lista de arriba.', style: TextStyle(fontSize: 16)));
+      }
+    } else if (fix != null && fix.confirming) {
+      lines.add(const Text('Confirmando sentido…',
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)));
+      lines.add(const Text('El recorrido pasa dos veces por aquí. En cuanto avances unos metros '
+          'sale la próxima parada.', style: TextStyle(fontSize: 16)));
     } else if (fix != null) {
       final turn = fix.nextTurn;
       if (turn != null && fix.offM < 60) {
@@ -435,10 +590,13 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
               style: TextStyle(fontSize: 16, color: Colors.orangeAccent)));
         }
       }
-      // Notas cerca por delante (a menos de 200 m).
-      final pos = _pos!;
+      // Notas por delante en el recorrido (en los próximos 200 m y a menos
+      // de 40 m de la calle por la que va), no las ya pasadas ni las de otra calle.
       for (final note in app.store.notes.where((x) => x.line == app.lineKey)) {
-        if (distanceM(pos.latitude, pos.longitude, note.lat, note.lon) < 200) {
+        final ahead = path
+            .candidates(note.lat, note.lon, 40)
+            .any((c) => c.$1 >= fix.alongM - 10 && c.$1 <= fix.alongM + 200);
+        if (ahead) {
           lines.add(Text('Nota cerca: ${note.text}',
               maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, color: Colors.amber)));
           break;
@@ -446,8 +604,8 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
       }
       if (fix.offM > 80) {
         lines.add(Text(
-            'Vas a ${_m(fix.offM)} del recorrido dibujado (puede ser un desvío). '
-            'Si vas en el otro sentido, cámbialo arriba.',
+            'Vas a ${_m(fix.offM)} del recorrido dibujado (puede ser un desvío o la variante '
+            'equivocada: cámbiala arriba).',
             style: const TextStyle(fontSize: 14, color: Colors.white70)));
       }
     } else {

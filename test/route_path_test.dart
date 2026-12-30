@@ -60,8 +60,11 @@ void main() {
     final r = buildRoutePath(p, l.stopById);
     final g = LiveGuide(r);
     int? lastNext = 0;
+    var t = DateTime(2027);
     for (var i = 0; i < r.points.length; i += 3) {
-      final f = g.update(r.points[i][0], r.points[i][1]);
+      // Hora de cada lectura como si fuera a 36 km/h.
+      if (i >= 3) t = t.add(Duration(milliseconds: ((r.along[i] - r.along[i - 3]) * 100).round() + 1));
+      final f = g.update(r.points[i][0], r.points[i][1], speed: 10, time: t);
       expect(f.offM, lessThan(2));
       if (f.nextStop != null && lastNext != null) {
         expect(f.nextStop, greaterThanOrEqualTo(lastNext)); // nunca vuelve atrás
@@ -120,5 +123,105 @@ void main() {
     // Al avanzar 50 m, las flechas que quedan son las mismas (no resbalan).
     final a2 = r.arrows(everyM: 200, fromM: 1050, toM: 3000);
     expect(a2.first.$1, closeTo(a1.firstWhere((x) => r.project(x.$1, x.$2).$1 > 1050).$1, 1e-9));
+  });
+
+  // Recorre cada variante de las 39 líneas como un autobús (10 m por segundo,
+  // con ruido de GPS de ±8 m), con y sin rumbo del GPS: la guía no puede
+  // equivocarse de pasada en más de 50 m ni avisar de sentido contrario.
+  test('guía: todas las variantes, sin saltos de pasada ni falsos sentidos contrarios', () {
+    final idx = jsonDecode(File('assets/lines/index.json').readAsStringSync()) as List;
+    final rnd = math.Random(7);
+    final fails = <String>[];
+    for (final e in idx) {
+      final l = readLine(e['key']);
+      for (final p in l.patterns) {
+        final r = buildRoutePath(p, l.stopById);
+        for (final withHeading in [true, false]) {
+          final g = LiveGuide(r);
+          var t = DateTime(2027, 1, 11, 8);
+          final step = withHeading ? 10.0 : 4.0;
+          for (var a = 0.0; a <= r.lengthM; a += step) {
+            final pt = r.pointAt(a);
+            final n = (rnd.nextDouble() - 0.5) * 16 / 111320;
+            final f = g.update(pt[0] + n, pt[1] + n,
+                heading: withHeading ? (r.bearingAt(a) * 180 / math.pi + 360) % 360 : null,
+                speed: withHeading ? 10 : 3,
+                time: t);
+            t = t.add(const Duration(seconds: 1));
+            if (f.confirming) continue;
+            if ((f.alongM - a).abs() > 50 || f.wrongWay) {
+              fails.add('${e['key']} ${p.id} rumbo=$withHeading en ${a.round()} m: '
+                  'estimado ${f.alongM.round()} m, contrario=${f.wrongWay}');
+              break;
+            }
+          }
+        }
+      }
+    }
+    expect(fails, isEmpty);
+  });
+
+  test('guía: avisa si va en sentido contrario y no anuncia parada', () {
+    final l = readLine('446');
+    final r = buildRoutePath(l.patterns.first, l.stopById);
+    final g = LiveGuide(r);
+    var t = DateTime(2027);
+    LiveFix? f;
+    for (var a = r.lengthM * 0.6; a > r.lengthM * 0.3; a -= 10) {
+      final pt = r.pointAt(a);
+      f = g.update(pt[0], pt[1], heading: (r.bearingAt(a) * 180 / math.pi + 180 + 360) % 360, speed: 10, time: t);
+      t = t.add(const Duration(seconds: 1));
+      if (f.wrongWay) break;
+    }
+    expect(f!.wrongWay, isTrue);
+    // Sin rumbo del GPS también, al retroceder unos 150 m por el recorrido.
+    final g2 = LiveGuide(r);
+    var n = 0;
+    for (var a = r.lengthM * 0.6; a > r.lengthM * 0.3; a -= 10, n++) {
+      final pt = r.pointAt(a);
+      if (g2.update(pt[0], pt[1], speed: 10, time: t.add(Duration(seconds: n))).wrongWay) break;
+    }
+    expect(n, lessThan(25));
+  });
+
+  test('guía: en un circular, al encender el GPS en la cabecera empieza por el principio', () {
+    final idx = jsonDecode(File('assets/lines/index.json').readAsStringSync()) as List;
+    var checked = 0;
+    for (final e in idx) {
+      final l = readLine(e['key']);
+      for (final p in l.patterns.where((p) => p.stops.first == p.stops.last)) {
+        final r = buildRoutePath(p, l.stopById);
+        final s = l.stopById[p.stops.first]!;
+        final f = LiveGuide(r).update(s.lat, s.lon, time: DateTime(2027));
+        expect(f.alongM, lessThan(300), reason: '${e['key']} ${p.id}');
+        expect(f.nextStop, lessThan(2), reason: '${e['key']} ${p.id}');
+        checked++;
+      }
+    }
+    expect(checked, greaterThan(3));
+  });
+
+  test('guía: si el recorrido pasa dos veces por el punto inicial, espera a que avance', () {
+    // Ida y vuelta por la misma recta: norte 1 km y vuelta.
+    const d = 0.009;
+    final stops = {
+      'a': StopData(id: 'a', code: '', name: 'A', lat: 40.30, lon: -3.73),
+      'b': StopData(id: 'b', code: '', name: 'B', lat: 40.30 + d, lon: -3.73),
+      'c': StopData(id: 'c', code: '', name: 'C', lat: 40.30, lon: -3.7299),
+    };
+    final r = buildRoutePath(
+        PatternData(id: 'p', name: '', shapeId: 's', shape: [
+          [40.30, -3.73],
+          [40.30 + d, -3.73],
+          [40.30, -3.7299],
+        ], stops: ['a', 'b', 'c']),
+        stops);
+    final g = LiveGuide(r);
+    final f1 = g.update(40.30 + d * 0.4, -3.72995, time: DateTime(2027));
+    expect(f1.confirming, isTrue);
+    // Avanza hacia el sur (vuelta): ahora sí sabe por cuál va.
+    final f2 = g.update(40.30 + d * 0.37, -3.72995, speed: 10, time: DateTime(2027).add(const Duration(seconds: 4)));
+    expect(f2.confirming, isFalse);
+    expect(f2.alongM, greaterThan(r.lengthM / 2));
   });
 }

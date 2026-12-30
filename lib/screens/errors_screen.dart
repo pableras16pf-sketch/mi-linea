@@ -328,7 +328,7 @@ Future<void> syncAndTell(BuildContext context) async {
   final r = await app.sync();
   if (!context.mounted) return;
   final m = ScaffoldMessenger.of(context);
-  if (r != null && r.newFromOthers > 0) {
+  if (r != null && r.newFromOthers > 0 && !app.navigating) {
     m.showSnackBar(SnackBar(
         content: Text(r.newFromOthers == 1
             ? '1 aviso nuevo de tu grupo'

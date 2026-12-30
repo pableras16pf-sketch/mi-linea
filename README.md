@@ -21,7 +21,15 @@ abiertos del CRTM, y lo demás lo apunta el propio conductor en su móvil.
   giros ("En 150 m: gira a la derecha"), calculados del trazado (sin nombres de calle, que el CRTM
   no publica; en rotondas son aproximados). La pantalla no se apaga mientras está activo.
 - **GPS**: un panel enseña la próxima parada,
-  a cuántos metros va, la siguiente, si está suprimida y si hay una nota tuya cerca. Funciona en
+  a cuántos metros va, la siguiente, si está suprimida y si hay una nota tuya por delante.
+  Donde el recorrido pasa dos veces por la misma calle (ida y vuelta, circulares), usa el sentido
+  de la marcha y lo recorrido antes para saber por cuál va; si al encender aún no lo sabe, dice
+  "Confirmando sentido…" hasta que avanza unos metros. Si va en **sentido contrario**, lo avisa en
+  grande y ofrece la variante que encaja (nunca cambia sola). Probado en simulación recorriendo
+  todas las variantes de las 39 líneas; falta probarlo en un autobús de verdad.
+- El GPS, la animación y la pantalla encendida se pausan al cambiar de pestaña o de app, y
+  vuelven solos. Navegando no salen mensajes de avisos nuevos, y el mapa vuelve a seguir al
+  autobús 10 s después de moverlo con el dedo. Funciona en
   Android, iPhone y en la web (por https, pidiendo permiso de ubicación). Con la pantalla
   apagada no sigue.
 - **Consejos de ayuda**: cada pantalla enseña un consejo hasta que pulsas "Entendido".
@@ -83,7 +91,7 @@ fichero del CRTM pesa 74 MB: se actualizan regenerando los datos y publicando un
 La app **no se conecta a Wikiloc** ni descarga nada de allí. El conductor exporta el GPX de su
 propia ruta, o de una que un compañero le pase, y lo importa con el botón **Importar GPX**. La app:
 
-1. Adivina la línea: compara la ruta con las 26 líneas y propone la que más coincide. El conductor puede cambiarla.
+1. Adivina la línea: compara la ruta con las 39 líneas y propone la que más coincide. El conductor puede cambiarla.
 2. Dentro de esa línea, busca a cuál de sus recorridos (ida, vuelta, variantes) se parece más.
 3. Te dice qué parte de la grabación va por el trazado oficial y qué parte del trazado cubre.
 4. Marca en **naranja los tramos donde la grabación se separa** más de 35 m durante más de
@@ -117,8 +125,19 @@ misma (`lib/model/holidays.dart`):
   Las urbanas de Getafe aplican también los dos festivos locales; las interurbanas sólo los de la
   Comunidad. Las demás líneas, por defecto, usan el horario de domingo, y la app avisa de que eso no está
   confirmado para esa línea. Se configura en `lineConfigFor`.
-- **Festivos marcados a mano**: para otros municipios, años sin datos o cambios. Se pasan a los
-  compañeros junto con las notas.
+- **Domingos de las interurbanas**: el GTFS de interurbanos (20261205) no trae horario de domingo
+  para casi ninguna línea (sólo la 428 y la 488). Sí trae el festivo del 8/12/2026 como servicio
+  de un día. La app usa ese día como plantilla para domingos y festivos, y lo dice en pantalla
+  ("Sin confirmar que siga vigente"). Las líneas que ese día no circularon (5, 7, PI1, PI2, 466 y
+  470) salen sin servicio, también con aviso.
+- **428 los viernes**: el CRTM publica dos servicios que se solapan (136 expediciones en vez de
+  68). La app enseña lo que dice el dato y avisa de que puede ser un error. `tool/build_lines.dart`
+  revisa esto y otras rarezas en cada regeneración.
+- **Horas desplazadas**: 22 expediciones traían una parada con la hora movida exactamente una hora;
+  se corrigen al generar los datos sólo si encajan con las paradas de al lado.
+- **Festivos marcados a mano**: para otros municipios, años sin datos o cambios. En las urbanas
+  valen para todo el municipio; en las interurbanas, sólo para esa línea. No se pasan con las
+  notas: cada conductor marca los suyos.
 - **Cada año** hay que añadir los festivos nuevos: la Comunidad publica su decreto hacia
   septiembre u octubre, y los locales salen después en el BOCM.
 
@@ -155,13 +174,37 @@ Requisitos: Flutter 3.50 (stable) y Android SDK.
 
 ```bash
 flutter pub get
-flutter test                 # 42 pruebas: GTFS, 26 líneas, detección de línea, calendario, festivos oficiales, GPX/desvíos, notas, datos dañados, arranque de la app
+flutter test                 # 55 pruebas: GTFS, 39 líneas, detección de línea, calendario, festivos oficiales, plantilla de domingos, GPX/desvíos, guía GPS (todas las variantes, sentido contrario), notas, avisos compartidos, datos dañados, arranque de la app
 flutter build apk --release  # → build/app/outputs/flutter-apk/app-release.apk
 ```
 
-El APK de release va firmado con la clave de depuración: vale para instalarlo a mano en el
-móvil ("instalar apps desconocidas"). Para Google Play hace falta una clave propia
-(`android/key.properties`) y una cuenta de desarrollador de Google Play (pago único).
+### Firmar el APK
+
+El APK de release **no** se firma con la clave de depuración: cada ordenador tiene la suya y,
+al actualizar, Android obligaría a desinstalar y se perderían notas, turno y grupo. Sin clave
+propia, `flutter build apk --release` falla a propósito.
+
+1. Crear la clave **una sola vez** (pide contraseñas; apúntalas en un gestor de contraseñas):
+   ```bash
+   keytool -genkeypair -v -keystore ~/mi-linea-firma.jks -keyalg RSA -keysize 2048 \
+     -validity 10000 -alias mi-linea
+   ```
+2. Guardar `mi-linea-firma.jks` **fuera del repositorio**, con dos copias cifradas en sitios
+   distintos. Si se pierde, no se puede volver a actualizar la app sin desinstalar.
+3. Crear `android/key.properties` (está en `.gitignore`, no se sube):
+   ```
+   storeFile=/ruta/a/mi-linea-firma.jks
+   storePassword=...
+   keyAlias=mi-linea
+   keyPassword=...
+   ```
+4. En cada APK que se reparta, subir la versión en `pubspec.yaml` (`version: 1.1.0+2` →
+   `1.1.1+3`; el número tras `+` siempre crece) y comprobar la firma antes de pasarlo:
+   `apksigner verify --print-certs app-release.apk`.
+
+Si alguien tiene un APK antiguo firmado con la clave de depuración, el primero con la clave
+propia le obligará a desinstalar: que antes exporte las notas (Notas → Exportar).
+Para Google Play hace falta además una cuenta de desarrollador (pago único).
 
 ## Probarla en el navegador (sin Android)
 
@@ -202,8 +245,6 @@ assets/lines/  datos de línea ya preparados
 
 ## Pendiente (siguientes fases)
 
-- Avisos compartidos en directo entre conductores (necesita servidor, moderación y caducidad).
-- Selector de línea en la app (el código ya admite cualquier línea del GTFS).
 - Mapa sin conexión (descargar teselas de la zona).
 - Interurbanos: incidencias de la DGT (NAP, DATEX II) para A-4, M-40, M-45...
 - Tiempo real: sólo si el CRTM lo publica como dato abierto (hoy no aparece en su portal).

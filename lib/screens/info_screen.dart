@@ -60,9 +60,16 @@ class _InfoScreenState extends State<InfoScreen> {
         const Divider(height: 32),
         Text('Festivos', style: Theme.of(context).textTheme.titleMedium),
         Text(app.config.holidayPolicy == HolidayPolicy.noService
-            ? 'En festivo esta línea no circula.'
-            : 'En festivo se aplica el horario de domingo'
-                '${app.config.policyConfirmed ? '' : ' (sin confirmar para esta línea)'}.'),
+            ? 'En festivo esta línea no circula'
+                '${app.config.policyConfirmed ? ' (confirmado por conductores)' : ''}.'
+            : app.line.hasRegularSunday
+                ? 'En festivo se aplica el horario de domingo de la línea'
+                    '${app.config.policyConfirmed ? '' : ' (sin confirmar para esta línea)'}.'
+                : app.holidayTemplate != null
+                    ? 'El CRTM no publica horario de domingo para esta línea. En domingos y '
+                        'festivos se enseña el del ${fmtDate(parseYmd(app.holidayTemplate!)!)}, último '
+                        'festivo de los datos (sin confirmar que siga vigente).'
+                    : 'El CRTM no publica horario de domingos ni festivos para esta línea.'),
         const SizedBox(height: 4),
         for (final h in officialHolidays.where((h) =>
             h.scope == HolidayScope.regional || h.municipality == app.config.municipality))
@@ -78,8 +85,11 @@ class _InfoScreenState extends State<InfoScreen> {
               'Faltan las fiestas locales de ${app.missingLocalHolidays(today())} de ${today().year}: '
               'no las he encontrado publicadas. Márcalas en Horarios.',
               style: const TextStyle(fontSize: 12, color: Colors.amber)),
-        if (app.store.holidays.isNotEmpty)
-          Text('Marcados por ti: ${app.store.holidays.length}', style: const TextStyle(fontSize: 12)),
+        if (app.store.holidays.any((h) => h.endsWith('@${app.holidayScope}')))
+          Text(
+              'Marcados por ti para ${app.config.municipality ?? 'esta línea'}: '
+              '${app.store.holidays.where((h) => h.endsWith('@${app.holidayScope}')).length}',
+              style: const TextStyle(fontSize: 12)),
         const Divider(height: 32),
         OutlinedButton.icon(
           icon: const Icon(Icons.lightbulb_outline),

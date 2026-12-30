@@ -181,6 +181,63 @@ class LineData {
       ..sort((a, b) => a.departure.compareTo(b.departure));
   }
 
+  /// ¿Tiene horario de domingo de verdad (un servicio que se repite cada
+  /// domingo durante semanas)? Muchas líneas del CRTM no lo tienen: su
+  /// domingo/festivo sólo viene como servicio de fecha suelta.
+  late final bool hasRegularSunday = services.any((s) => s.days[6] && _spanDays(s) >= 14);
+
+  /// Fechas sueltas con horario propio: servicios que duran como mucho 3 días.
+  /// En el GTFS 20261205 son el 7 (puente) y el 8/12/2026 (festivo).
+  late final Set<String> singleDates = () {
+    final out = <String>{};
+    for (final s in services) {
+      final span = _spanDays(s);
+      if (span < 0 || span > 3) continue;
+      var d = _parse(s.start)!;
+      for (var i = 0; i <= span; i++) {
+        if (s.days[d.weekday - 1]) out.add(ymd(d));
+        d = d.add(const Duration(days: 1));
+      }
+    }
+    return out;
+  }();
+
+  /// Fecha cuyo horario sirve de plantilla para domingos y festivos cuando la
+  /// línea no tiene domingo de verdad: la última fecha suelta que sea festivo
+  /// conocido ([holidays]); si no hay, null.
+  String? holidayTemplateDate(Set<String> holidays) {
+    final c = singleDates.where(holidays.contains).toList()..sort();
+    return c.isEmpty ? null : c.last;
+  }
+
+  /// Este laborable tiene muchas más expediciones (×1,6 o más) que los demás
+  /// laborables de su semana: dos horarios superpuestos, como la 428 los
+  /// viernes (136 frente a 68). Los refuerzos normales no llegan a tanto. Puede
+  /// ser un error del CRTM: la app lo avisa, no lo corrige.
+  bool overlapOn(DateTime d) {
+    if (d.weekday > 5) return false;
+    final n = tripsOn(d).length;
+    var other = 0;
+    final monday = d.subtract(Duration(days: d.weekday - 1));
+    for (var i = 0; i < 5; i++) {
+      final o = monday.add(Duration(days: i));
+      if (o == d) continue;
+      final c = tripsOn(o).length;
+      if (c > other) other = c;
+    }
+    if (other == 0 || n < other * 1.6) return false;
+    // Y además dos servicios con distinto patrón de días en el mismo recorrido
+    // (la N807 tiene más búhos los viernes, pero en un solo horario: normal).
+    final masks = <String, Map<String, int>>{};
+    for (final t in trips) {
+      final s = serviceById[t.service];
+      if (s == null || !s.activeOn(d)) continue;
+      final m = masks.putIfAbsent(t.pattern, () => {});
+      m[s.days.join()] = (m[s.days.join()] ?? 0) + 1;
+    }
+    return masks.values.any((m) => m.values.where((c) => c >= 4).length > 1);
+  }
+
   /// Último día con servicio en los datos (yyyymmdd), para avisar de caducidad.
   String get lastServiceDate {
     var last = '';
@@ -221,6 +278,19 @@ class LineData {
     );
   }
 }
+
+int _spanDays(ServiceData s) {
+  final a = _parse(s.start), b = _parse(s.end);
+  if (a == null || b == null) return -1;
+  return DateTime.utc(b.year, b.month, b.day).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
+}
+
+DateTime? _parse(String v) => v.length == 8
+    ? DateTime(int.parse(v.substring(0, 4)), int.parse(v.substring(4, 6)), int.parse(v.substring(6, 8)))
+    : null;
+
+/// "20261208" -> DateTime
+DateTime? parseYmd(String v) => _parse(v);
 
 String ymd(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}';

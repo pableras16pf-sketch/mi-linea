@@ -54,7 +54,7 @@ class _StopSheet extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
             app.isHoliday(day) && times.isEmpty
-                ? 'Hoy es festivo (${app.holidayLabel(day)}): sin servicio.'
+                ? 'Hoy es festivo (${app.holidayLabel(day)}): sin servicio según los datos.'
                 : next.isEmpty
                     ? 'No hay más pasos hoy en este recorrido.'
                     : next.map(hhmm).join('   '),
