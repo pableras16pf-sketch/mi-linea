@@ -50,4 +50,20 @@ void main() {
     await tester.pump();
     expect(find.textContaining('No se pudieron leer tus datos guardados'), findsNothing);
   });
+
+  testWidgets('el calendario sale en español y la semana empieza en lunes', (tester) async {
+    final line = LineData.fromJson(jsonDecode(File('assets/lines/PI2.json').readAsStringSync()));
+    final store = await tester.runAsync(() => AppStore.open(backend: MemoryBackend()));
+    await tester.pumpWidget(AppScope(state: AppState(line, store!), child: const LineaApp()));
+    await tester.pump();
+    await tester.tap(find.text('Horarios'));
+    await tester.pump();
+    await tester.tap(find.text('Cambiar').first);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Seleccionar fecha'), findsOneWidget);
+    expect(find.text('Cancelar'), findsOneWidget);
+    expect(find.text('Select date'), findsNothing);
+    final l = tester.getTopLeft(find.text('L').first).dx, d = tester.getTopLeft(find.text('D').first).dx;
+    expect(l, lessThan(d));
+  });
 }

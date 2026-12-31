@@ -38,6 +38,7 @@ Future<void> main(List<String> args) async {
   final wanted = [for (final l in cfg['lines'] as List) l as Map<String, dynamic>];
   final index = <LineIndexEntry>[];
   final warnings = <String>[];
+  final stale = <String>[]; // cambian con el mismo GTFS y la misma revisión
   final templates = <String, int>{};
   final outDir = Directory('assets/lines')..createSync(recursive: true);
 
@@ -57,7 +58,9 @@ Future<void> main(List<String> args) async {
       }
       final key = (l['key'] as String?) ?? line.shortName.toUpperCase();
       final json = jsonEncode(line.toJson());
-      File('${outDir.path}/$key.json').writeAsStringSync(json);
+      final file = File('${outDir.path}/$key.json');
+      if (file.existsSync() && needsRevision(file.readAsStringSync(), json)) stale.add(key);
+      file.writeAsStringSync(json);
       final all = [for (final p in line.patterns) ...p.shape];
       index.add(LineIndexEntry(
         key: key,
@@ -106,6 +109,20 @@ Future<void> main(List<String> args) async {
     }
   }
   stdout.writeln('OK: ${index.length} líneas en assets/lines/index.json');
+  if (stale.isNotEmpty) {
+    stderr.writeln('\nERROR: con el mismo GTFS han cambiado los datos de ${stale.join(', ')}. '
+        'Sube dataRevision en lib/gtfs/extract.dart y vuelve a generarlos: si no, quien ya '
+        'tenga descargados los de antes no recibirá los nuevos.');
+    exitCode = 1;
+  }
+}
+
+/// Si los datos nuevos cambian respecto a los guardados sin que haya subido
+/// la versión del CRTM ni [dataRevision].
+bool needsRevision(String oldJson, String newJson) {
+  final a = jsonDecode(oldJson) as Map<String, dynamic>, b = jsonDecode(newJson) as Map<String, dynamic>;
+  final ma = LineMeta.fromJson(a.remove('meta')), mb = LineMeta.fromJson(b.remove('meta'));
+  return ma.feedVersion == mb.feedVersion && ma.revision >= mb.revision && jsonEncode(a) != jsonEncode(b);
 }
 
 /// Revisa los datos de una línea por tipo de día, en una semana normal de los

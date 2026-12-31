@@ -40,6 +40,7 @@ class LiveGuide {
   double _high = 0; // lo más lejos que ha llegado en el tramo actual
   double _low = 0; // lo más atrás que ha ido desde entonces
   int _jump = 0; // lecturas seguidas que apuntan lejos de donde iba
+  int _jumpNeed = 3; // lecturas seguidas que hacen falta para aceptarlo
   double? _jumpAlong;
   DateTime? _wrongSince;
 
@@ -87,8 +88,10 @@ class LiveGuide {
       final back = 3 * acc + 40; // ruido hacia atrás
       // Metros avanzados hasta [a]. En un circular ya terminado, volver a
       // salir de la cabecera es seguir adelante, no retroceder toda la línea.
+      // El margen al final es mayor tras un hueco: pudo perderse la llegada.
+      final endZone = gap ? 150 : 40;
       double advance(double a) =>
-          _circular && _last! > path.lengthM - 40 && a < 300 ? a + path.lengthM - _last! : a - _last!;
+          _circular && _last! > path.lengthM - endZone && a < 300 ? a + path.lengthM - _last! : a - _last!;
       double score((double, double) c) {
         final (a, d) = c;
         var s = d;
@@ -107,13 +110,19 @@ class LiveGuide {
       (along, off) = ranked.first;
       var da = advance(along);
       var accepted = false; // salto grande dado por bueno
-      if (da > ahead || da < -back - 300) {
-        // Salto grande: sólo se acepta si se repite (se cambió de sitio) o si
-        // ha habido un hueco sin GPS. Mientras, se sigue en la pasada más
-        // próxima y, si no la hay (lectura mala), donde estaba.
-        _jump = _jumpAlong != null && (along - _jumpAlong!).abs() < ahead + 100 ? _jump + 1 : 1;
+      if (da > ahead || da < -math.max(ahead, back)) {
+        // Salto grande: sólo se acepta si se repite (3 lecturas, o 2 tras un
+        // hueco corto, normal en tráfico lento) o si ha pasado un rato sin
+        // GPS. Mientras, se sigue en la pasada más próxima y, si no la hay
+        // (lectura mala), donde estaba.
+        if (_jumpAlong != null && (along - _jumpAlong!).abs() < ahead + 100) {
+          _jump++;
+        } else {
+          _jump = 1;
+          _jumpNeed = gap ? 2 : 3;
+        }
         _jumpAlong = along;
-        accepted = gap || _jump >= 3;
+        accepted = dt > 30 || _jump >= _jumpNeed;
         if (!accepted) {
           final near = cands.reduce((x, y) => (x.$1 - _last!).abs() < (y.$1 - _last!).abs() ? x : y);
           final dn = near.$1 - _last!;
@@ -128,6 +137,15 @@ class LiveGuide {
       // vuelve de fuera del recorrido o ha pasado un rato sin GPS.
       if (accepted || along < _last! - ahead || _wasOff || (dt > 30 && da < -back)) _restart(along);
       _wasOff = false;
+      // Circular que sale por la misma calle por la que llegó: si "retrocede"
+      // desde el final y encaja con el principio, es que empieza otra vuelta.
+      if (_circular && _high > path.lengthM - 150 && _high - along >= 60) {
+        final start = cands.where((c) => c.$1 < 600 && c.$2 <= off + 25).toList();
+        if (start.isNotEmpty) {
+          (along, off) = start.reduce((x, y) => x.$2 <= y.$2 ? x : y);
+          _restart(along);
+        }
+      }
     }
 
     // Sentido contrario: retrocede de forma neta o el rumbo del GPS va opuesto

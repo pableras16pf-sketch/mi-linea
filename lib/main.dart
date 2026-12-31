@@ -41,6 +41,11 @@ class LineaApp extends StatelessWidget {
     return MaterialApp(
       title: 'Mi Línea',
       debugShowCheckedModeBanner: false,
+      // Siempre en español (calendario, reloj, botones), tenga el móvil el
+      // idioma que tenga. La semana empieza en lunes.
+      locale: const Locale('es', 'ES'),
+      supportedLocales: const [Locale('es', 'ES')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(colorScheme: scheme, useMaterial3: true),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)

@@ -399,4 +399,57 @@ void main() {
     expect(median(secs[true]!), lessThan(10));
     expect(median(secs[false]!), lessThan(30));
   });
+
+  test('guía: tras un hueco corto, una lectura mala no cambia de pasada; dos seguidas sí', () {
+    for (final (name, r) in allRoutes()) {
+      final m = r.lengthM / 2;
+      for (final hits in [1, 2]) {
+        final g = LiveGuide(r);
+        var t = DateTime(2027);
+        LiveFix at(double a, double v, int secs) {
+          final pt = r.pointAt(a);
+          return g.update(pt[0], pt[1], speed: v, time: t = t.add(Duration(seconds: secs)));
+        }
+
+        for (var a = m - 300; a <= m; a += 10) {
+          at(a, 10, 1);
+        }
+        if ((at(m, 0, 1).alongM - m).abs() > 30) continue;
+        final far = at(m + 700, 2, 5); // a 700 m tras 5 s: no puede ser
+        expect((far.alongM - m - 700).abs(), greaterThan(300), reason: '$name aceptó a la primera');
+        if (hits == 1) {
+          final f = at(m + 5, 1, 1);
+          expect(f.alongM, closeTo(m, 60), reason: name);
+        } else {
+          final f = at(m + 705, 2, 1);
+          final pt = r.pointAt(m + 705), q = r.pointAt(f.alongM);
+          // Ya está donde dice el GPS (por la pasada que sea, a menos de una manzana).
+          expect(((pt[0] - q[0]).abs() + (pt[1] - q[1]).abs()) * 111320, lessThan(120), reason: name);
+        }
+      }
+    }
+  });
+
+  test('guía: circular, última lectura a 100 m de cabecera y ya en la vuelta siguiente', () {
+    for (final (name, r) in allRoutes()) {
+      final a0 = r.points.first, a1 = r.points.last;
+      if (((a0[0] - a1[0]).abs() + (a0[1] - a1[1]).abs()) * 111320 > 60) continue;
+      final g = LiveGuide(r);
+      var t = DateTime(2027);
+      LiveFix at(double a, double v, int secs) {
+        final pt = r.pointAt(a);
+        return g.update(pt[0], pt[1], speed: v, time: t = t.add(Duration(seconds: secs)));
+      }
+
+      for (var a = r.lengthM - 900; a <= r.lengthM - 100; a += 10) {
+        at(a, 10, 1);
+      }
+      LiveFix? f;
+      for (var a = 40.0; a < 400; a += 10) {
+        f = at(a, 10, a == 40 ? 14 : 1);
+        expect(f.wrongWay, isFalse, reason: '$name en $a');
+      }
+      expect(f!.alongM, closeTo(390, 60), reason: name);
+    }
+  });
 }
