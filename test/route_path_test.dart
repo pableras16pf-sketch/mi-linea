@@ -452,4 +452,29 @@ void main() {
       expect(f!.alongM, closeTo(390, 60), reason: name);
     }
   });
+
+  test('giros: en una rotonda sale el giro total, hasta la salida', () {
+    // Pi2, Av. Isaac Newton → Av. Leonardo da Vinci: rotonda a la izquierda.
+    // En la prueba real del 31/12/2026 no salía ningún aviso.
+    final l = readLine('PI2');
+    final r = buildRoutePath(l.patterns.first, l.stopById);
+    final t = r.turns.where((t) => t.alongM > 7250 && t.alongM < 7600).toList();
+    expect(t.length, 1);
+    expect(t.single.right, isFalse);
+    expect(t.single.degrees, closeTo(-80, 15));
+    expect(t.single.text, 'gira a la izquierda');
+    final go = driver(r);
+    LiveFix? f;
+    for (var a = 7000.0; a < (t.single.alongM + t.single.endM) / 2; a += 10) {
+      f = go(a);
+    }
+    expect(f!.nextTurn, same(t.single)); // dentro de la rotonda sigue el aviso
+    expect(f.toTurnM, 0);
+    // Los giros van en orden y no se solapan, en todas las líneas.
+    for (final (name, r) in allRoutes()) {
+      for (var i = 1; i < r.turns.length; i++) {
+        expect(r.turns[i].alongM, greaterThanOrEqualTo(r.turns[i - 1].endM), reason: name);
+      }
+    }
+  });
 }

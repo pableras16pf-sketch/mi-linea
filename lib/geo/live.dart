@@ -182,14 +182,14 @@ class LiveGuide {
     }
     Turn? turn;
     for (final t in path.turns) {
-      if (t.alongM > along + 5) {
+      if (t.endM > along + 5) {
         if (t.alongM - along <= 400) turn = t;
         break;
       }
     }
     return LiveFix(along, off, next, next == null ? null : (path.stopAlong[next] - along).clamp(0, 1e9),
         nextTurn: turn,
-        toTurnM: turn == null ? null : turn.alongM - along,
+        toTurnM: turn == null ? null : math.max(0, turn.alongM - along),
         heading: path.bearingAt(along),
         confirming: confirming,
         wrongWay: wrongWay);

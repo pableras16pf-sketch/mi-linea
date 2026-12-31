@@ -157,6 +157,48 @@ class RoutePath {
         i--;
       }
     }
+    // Rotondas: en vez de los quiebros de dentro, el giro que hace en total.
+    for (final t in _ringTurns()) {
+      out.removeWhere((x) => x.alongM > t.alongM - 40 && x.alongM < t.endM + 40);
+      out.add(t);
+    }
+    return out..sort((a, b) => a.alongM.compareTo(b.alongM));
+  }
+
+  /// Giros a la izquierda dando la vuelta a una rotonda: el trazado se abre
+  /// primero a la derecha y luego gira a la izquierda de forma continua. El
+  /// CRTM no dice dónde hay rotondas, así que sólo se da el giro total.
+  List<Turn> _ringTurns() {
+    const step = 10.0;
+    final h = <double>[]; // rumbo cada 10 m, en grados y sin saltos de 360
+    for (var a = 15.0; a < lengthM - 15; a += step) {
+      var b = bearing(pointAt(a - 12), pointAt(a + 12)) * 180 / math.pi;
+      if (h.isNotEmpty) b += ((h.last - b) / 360).round() * 360;
+      h.add(b);
+    }
+    final out = <Turn>[];
+    for (var i = 1; i < h.length - 1; i++) {
+      // [i]: donde más abierto a la derecha va, antes de girar a la izquierda.
+      if (h[i] < h[i - 1] || h[i] <= h[i + 1]) continue;
+      var s = i; // dónde empieza a abrirse
+      for (var k = i - 1; k >= 0 && k >= i - 9; k--) {
+        if (h[k] < h[s] - 1) s = k;
+      }
+      final open = h[i] - h[s];
+      if (open < 20 || open > 75) continue;
+      var e = i; // dónde deja de girar a la izquierda
+      while (e + 1 < h.length && (h[e + 1] < h[e] - 2 || (e + 2 < h.length && h[e + 2] < h[e] - 4))) {
+        e++;
+      }
+      final left = h[i] - h[e];
+      if (left < 60 || e - i > 25) continue;
+      // Rumbo ya fuera, pasado el posible quiebro de la salida.
+      final after = h[math.min(e + 5, h.length - 1)];
+      final net = (after - h[e]).abs() < 60 ? after - h[s] : h[e] - h[s];
+      if (net > -40) continue; // sigue más o menos recto
+      out.add(Turn(15 + i * step, net, endM: 15 + e * step));
+      i = e;
+    }
     return out;
   }
 
@@ -187,10 +229,16 @@ class RoutePath {
 class Turn {
   final double alongM;
   final double degrees;
-  Turn(this.alongM, this.degrees);
+
+  /// Dónde acaba (en una rotonda, la salida; en un cruce, el mismo punto).
+  final double endM;
+  Turn(this.alongM, this.degrees, {double? endM}) : endM = endM ?? alongM;
+  bool get _wide => endM > alongM;
   bool get right => degrees > 0;
-  bool get sharp => degrees.abs() >= 110;
-  String get text => sharp
+  bool get sharp => degrees.abs() >= (_wide ? 150 : 110);
+  String get text => _wide && sharp
+      ? 'cambia de sentido'
+      : sharp
       ? 'giro muy cerrado a la ${right ? 'derecha' : 'izquierda'}'
       : 'gira a la ${right ? 'derecha' : 'izquierda'}';
 }

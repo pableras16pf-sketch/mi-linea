@@ -192,6 +192,8 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
       accuracy: p.accuracy,
       time: p.timestamp);
 
+  final _panelKey = GlobalKey();
+  double? _belowPx; // cuánto baja el autobús respecto al centro del mapa
   double? _moveHead; // rumbo del último desplazamiento claro (grados)
 
   void _onPos(Position p) {
@@ -264,17 +266,23 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
       _heading = _fromHead + (_toHead - _fromHead) * t;
       _zoom = _fromZoom + (_toZoom - _fromZoom) * t;
     });
-    _applyCamera();
+    _applyCamera(snap: _anim.isCompleted);
   }
 
   /// Cámara de navegación: el mapa gira para que la marcha vaya hacia arriba
   /// y el autobús queda en la parte de abajo, para ver más calle por delante.
-  void _applyCamera() {
+  /// Nunca queda debajo del panel, que crece con los avisos.
+  void _applyCamera({bool snap = false}) {
     if (!_follow || _shown == null) return;
     try {
       final h = _map.camera.nonRotatedSize.height;
       final mpp = 156543.03 * math.cos(_shown!.latitude * math.pi / 180) / math.pow(2, _zoom);
-      final ahead = h * 0.22 * mpp; // metros por delante del autobús
+      final panel = _panelKey.currentContext?.size?.height ?? 0;
+      // Píxeles del autobús por debajo del centro: 22 % del alto o, si el
+      // panel es alto, lo justo para quedar 45 px por encima de él.
+      final want = math.max(-h * 0.3, math.min(h * 0.22, h / 2 - panel - 8 - 45));
+      _belowPx = snap || _belowPx == null ? want : _belowPx! + (want - _belowPx!) * 0.2;
+      final ahead = _belowPx! * mpp; // metros por delante del autobús
       final r = _heading * math.pi / 180;
       final center = LatLng(_shown!.latitude + ahead * math.cos(r) / 111320,
           _shown!.longitude + ahead * math.sin(r) / (111320 * math.cos(_shown!.latitude * math.pi / 180)));
@@ -443,9 +451,11 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
           ]),
         ),
         Positioned(
-          right: 12,
-          bottom: _gpsOn || _gpsMsg != null ? 150 : 16,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+          left: 8,
+          right: 8,
+          bottom: 8,
+          // Los botones van encima del panel, sea cual sea su altura.
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
             if (_gpsOn && !_follow)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -467,10 +477,14 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
               onPressed: _starting ? null : _toggleGps,
               child: Icon(!_gpsOn ? Icons.my_location : Icons.location_disabled),
             ),
+            const SizedBox(height: 8),
+            if (_gpsOn || _gpsMsg != null)
+              SizedBox(
+                  key: _panelKey,
+                  width: double.infinity,
+                  child: _gpsPanel(app, pattern, stops, day, path)),
           ]),
         ),
-        if (_gpsOn || _gpsMsg != null)
-          Positioned(left: 8, right: 8, bottom: 8, child: _gpsPanel(app, pattern, stops, day, path)),
       ]);
     } else {
       final f = _fix;
