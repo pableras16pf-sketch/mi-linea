@@ -39,6 +39,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           onPressed: () async {
             final d = await showDatePicker(
                 context: context,
+                helpText: 'Elige el día',
+                confirmText: 'Aceptar',
                 initialDate: _day,
                 firstDate: today().subtract(const Duration(days: 30)),
                 lastDate: today().add(const Duration(days: 400)));
@@ -204,8 +206,15 @@ void showTripSheet(BuildContext context, TripData trip, DateTime day) {
                 final s = app.store.shifts.putIfAbsent(
                     key, () => Shift(date: key, tripIds: [], reliefs: []));
                 mine ? s.tripIds.remove(trip.id) : s.tripIds.add(trip.id);
+                app.shiftDay = day;
                 app.changed();
                 Navigator.pop(ctx);
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(SnackBar(
+                      content: Text(mine
+                          ? 'Quitada del turno del ${fmtDate(day)}'
+                          : 'Añadida al turno del ${fmtDate(day)}: ${hhmm(trip.departure)}')));
               },
             ),
           ),

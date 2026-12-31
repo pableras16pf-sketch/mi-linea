@@ -32,10 +32,15 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
   String? _lineKey;
   var _showMap = true;
 
-  // GPS y modo navegación. [_gpsOn]: el conductor lo ha encendido; [_gps]:
-  // la suscripción, que se corta mientras la pestaña o la app no se ven.
+  // GPS: siempre encendido mientras se ve el mapa (punto azul). Con el botón
+  // empieza la guía, que sigue el recorrido y termina sola en cabecera.
+  // [_gps]: la suscripción, que se corta mientras la pestaña o la app no se ven.
   final _map = MapController();
   var _gpsOn = false;
+  var _guiding = false;
+  double? _guideFrom; // metros del recorrido donde empezó la guía
+  String? _arrived; // cabecera a la que se ha llegado
+  Timer? _arrivedOff;
   var _starting = false; // pidiendo permisos: no admitir un segundo toque
   StreamSubscription<Position>? _gps;
   Timer? _refollow; // vuelve a seguir al autobús tras mover el mapa
@@ -44,7 +49,7 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
   Position? _pos;
   LiveGuide? _guide;
   LiveFix? _fix;
-  var _follow = true;
+  var _follow = false;
   String? _gpsMsg;
   double _speed = 0; // m/s
   DateTime? _lastFix;
@@ -58,7 +63,7 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
   LatLng? _fromPos, _toPos;
   double _fromHead = 0, _toHead = 0, _fromZoom = 16, _toZoom = 16;
 
-  bool get _navigating => _gpsOn && _shown != null;
+  bool get _navigating => _guiding && _shown != null;
   bool get _visible =>
       widget.active && (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) == AppLifecycleState.resumed;
 
@@ -66,6 +71,7 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startGps(quiet: true));
   }
 
   @override
@@ -73,6 +79,7 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
     WidgetsBinding.instance.removeObserver(this);
     _gps?.cancel();
     _refollow?.cancel();
+    _arrivedOff?.cancel();
     _anim.dispose();
     WakelockPlus.disable().catchError((_) {});
     _setNavigating(false);
@@ -95,7 +102,6 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
   void _syncStream() {
     final want = _gpsOn && _visible;
     if (want && _gps == null) {
-      WakelockPlus.enable().catchError((_) {});
       _gps = Geolocator.getPositionStream(
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 3),
       ).listen(_onPos, onError: (e) {
@@ -105,56 +111,87 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
       _gps!.cancel();
       _gps = null;
       _anim.stop();
-      WakelockPlus.disable().catchError((_) {});
     }
-    _setNavigating(want);
+    // La pantalla sólo se queda encendida durante la guía.
+    (want && _guiding ? WakelockPlus.enable() : WakelockPlus.disable()).catchError((_) {});
+    _setNavigating(want && _guiding);
   }
 
   AppState? _app;
   void _setNavigating(bool v) => _app?.navigating = v;
 
-  Future<void> _toggleGps() async {
-    if (_starting) return;
-    if (_gpsOn) {
-      _gpsOn = false;
-      _syncStream();
-      _guide?.reset();
-      _refollow?.cancel();
-      setState(() {
-        _pos = null;
-        _fix = null;
-        _shown = null;
-        _gpsMsg = null;
-        _speed = 0;
+  /// Botón azul: empieza o termina la guía. El punto azul sigue en los dos casos.
+  Future<void> _toggleGuide() async {
+    if (_guiding) return _endGuide();
+    if (!_gpsOn) await _startGps();
+    if (!_gpsOn || !mounted) return;
+    _arrivedOff?.cancel();
+    _guide?.reset();
+    setState(() {
+      _guiding = true;
+      _guideFrom = null;
+      _arrived = null;
+      _follow = true;
+      _fix = _pos == null ? null : _update(_pos!);
+    });
+    _syncStream();
+    _applyCamera();
+  }
+
+  /// Termina la guía y deja el mapa con el norte arriba siguiendo al punto azul.
+  void _endGuide({String? arrived}) {
+    _refollow?.cancel();
+    _guide?.reset();
+    _anim.stop();
+    setState(() {
+      _guiding = false;
+      _fix = null;
+      _follow = true;
+      _arrived = arrived;
+      _zoom = _toZoom = 16.5;
+      if (_toPos != null) _shown = _toPos;
+    });
+    _syncStream();
+    _applyCamera();
+    _arrivedOff?.cancel();
+    if (arrived != null) {
+      _arrivedOff = Timer(const Duration(minutes: 1), () {
+        if (mounted) setState(() => _arrived = null);
       });
-      _map.rotate(0); // vuelve con el norte arriba
-      return;
     }
+  }
+
+  /// Enciende el GPS. [quiet]: al abrir la app; si no hay permiso o no hay
+  /// GPS no se dice nada hasta que el conductor pulse el botón.
+  Future<void> _startGps({bool quiet = false}) async {
+    if (_starting || _gpsOn || !mounted) return;
     _starting = true;
-    setState(() => _gpsMsg = 'Buscando tu posición…');
+    void say(String m) {
+      if (mounted && !quiet) setState(() => _gpsMsg = m);
+    }
+
+    say('Buscando tu posición…');
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        setState(() => _gpsMsg = 'Activa la ubicación del móvil para usar el GPS.');
+        say('Activa la ubicación del móvil para usar el GPS.');
         return;
       }
       var perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
       if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
-        setState(() => _gpsMsg = kIsWeb
+        say(kIsWeb
             ? 'Para seguirte en el mapa hace falta permitir la ubicación '
                 '(icono del candado junto a la dirección de la página).'
             : 'Para seguirte en el mapa hace falta permitir la ubicación '
                 '(Ajustes del móvil → Aplicaciones → Mi Línea → Permisos).');
         return;
       }
-      _follow = true;
-      _zoom = _toZoom = 17;
-      _guide?.reset();
+      if (!mounted) return;
       _gpsOn = true;
-      _syncStream(); // pide también que la pantalla no se apague
+      _syncStream();
       setState(() {});
     } catch (e) {
-      setState(() => _gpsMsg = 'No se pudo usar el GPS en este dispositivo ($e).');
+      say('No se pudo usar el GPS en este dispositivo ($e).');
     } finally {
       _starting = false;
     }
@@ -192,8 +229,7 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
       accuracy: p.accuracy,
       time: p.timestamp);
 
-  final _panelKey = GlobalKey();
-  double? _belowPx; // cuánto baja el autobús respecto al centro del mapa
+  String? _lastStopName;
   double? _moveHead; // rumbo del último desplazamiento claro (grados)
 
   void _onPos(Position p) {
@@ -210,7 +246,7 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
     if (prev != null && distanceM(prev.latitude, prev.longitude, p.latitude, p.longitude) > 8) {
       _moveHead = (bearing([prev.latitude, prev.longitude], [p.latitude, p.longitude]) * 180 / math.pi + 360) % 360;
     }
-    final fix = _update(p);
+    final fix = _guiding ? _update(p) : null;
 
     // Rumbo: el del recorrido si vamos por él y en su sentido (más estable que
     // el del GPS); si no, el del GPS en marcha o el del último desplazamiento.
@@ -225,13 +261,23 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
 
     // Zoom según la velocidad: cerca en ciudad, más lejos en carretera.
     final kmh = _speed * 3.6;
-    final zoom = kmh < 20 ? 17.0 : kmh < 50 ? 16.3 : kmh < 80 ? 15.6 : 15.0;
+    final zoom = !_guiding ? _zoom : kmh < 20 ? 17.0 : kmh < 50 ? 16.3 : kmh < 80 ? 15.6 : 15.0;
 
     setState(() {
       _pos = p;
       _fix = fix;
       _gpsMsg = null;
     });
+    if (fix != null && !fix.confirming && !fix.wrongWay && fix.offM < 60) {
+      _guideFrom ??= fix.alongM;
+      final path = _guide!.path;
+      // En cabecera final: la guía acaba sola (si de verdad ha hecho camino).
+      if (path.lengthM - fix.alongM <= 40 && fix.alongM - _guideFrom! > 100) {
+        _toPos = LatLng(p.latitude, p.longitude);
+        _endGuide(arrived: _lastStopName);
+        return;
+      }
+    }
     final target = LatLng(p.latitude, p.longitude);
     if (_shown == null) {
       _shown = target;
@@ -266,23 +312,22 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
       _heading = _fromHead + (_toHead - _fromHead) * t;
       _zoom = _fromZoom + (_toZoom - _fromZoom) * t;
     });
-    _applyCamera(snap: _anim.isCompleted);
+    _applyCamera();
   }
 
   /// Cámara de navegación: el mapa gira para que la marcha vaya hacia arriba
   /// y el autobús queda en la parte de abajo, para ver más calle por delante.
-  /// Nunca queda debajo del panel, que crece con los avisos.
-  void _applyCamera({bool snap = false}) {
+  /// Sin guía, el norte queda arriba y el punto azul en el centro.
+  void _applyCamera() {
     if (!_follow || _shown == null) return;
     try {
+      if (!_guiding) {
+        _map.moveAndRotate(_shown!, _zoom, 0);
+        return;
+      }
       final h = _map.camera.nonRotatedSize.height;
       final mpp = 156543.03 * math.cos(_shown!.latitude * math.pi / 180) / math.pow(2, _zoom);
-      final panel = _panelKey.currentContext?.size?.height ?? 0;
-      // Píxeles del autobús por debajo del centro: 22 % del alto o, si el
-      // panel es alto, lo justo para quedar 45 px por encima de él.
-      final want = math.max(-h * 0.3, math.min(h * 0.22, h / 2 - panel - 8 - 45));
-      _belowPx = snap || _belowPx == null ? want : _belowPx! + (want - _belowPx!) * 0.2;
-      final ahead = _belowPx! * mpp; // metros por delante del autobús
+      final ahead = h * 0.25 * mpp; // metros por delante del autobús
       final r = _heading * math.pi / 180;
       final center = LatLng(_shown!.latitude + ahead * math.cos(r) / 111320,
           _shown!.longitude + ahead * math.sin(r) / (111320 * math.cos(_shown!.latitude * math.pi / 180)));
@@ -313,8 +358,10 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
     final path = routePathOf(pattern, line.stopById);
     if (_guide?.path != path) {
       _guide = LiveGuide(path);
-      _fix = _pos == null ? null : _update(_pos!);
+      _guideFrom = null;
+      _fix = _pos == null || !_guiding ? null : _update(_pos!);
     }
+    _lastStopName = line.stopById[pattern.stops.last]?.name;
     if (_fix?.wrongWay ?? false) {
       if (_suggestFor != '${line.routeId}|${pattern.id}') {
         _suggestFor = '${line.routeId}|${pattern.id}';
@@ -362,13 +409,13 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
           key: ValueKey('${line.routeId}|${pattern.id}'),
           controller: _map,
           onUserMove: () {
-            if (!_gpsOn) return;
             if (_follow) setState(() => _follow = false);
             // Un toque sin querer no debe dejar de seguir al autobús: a los
             // 10 s sin tocar el mapa vuelve solo.
             _refollow?.cancel();
+            if (!_guiding) return;
             _refollow = Timer(const Duration(seconds: 10), () {
-              if (mounted && _gpsOn && !_follow) {
+              if (mounted && _guiding && !_follow) {
                 setState(() => _follow = true);
                 _applyCamera();
               }
@@ -379,7 +426,7 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
             for (final s in stops) LatLng(s.lat, s.lon),
           ],
           // Navegando no: una pulsación larga sin querer abriría el teclado.
-          onLongPress: _gpsOn ? null : (p) => addNoteDialog(context, lat: p.latitude, lon: p.longitude),
+          onLongPress: _guiding ? null : (p) => addNoteDialog(context, lat: p.latitude, lon: p.longitude),
           layers: [
             ...routeLayers(path, color, arrows: !_navigating || _fix == null),
             if (_navigating && _fix != null) ...[
@@ -419,7 +466,9 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
                         color: Colors.amber, shadows: [Shadow(blurRadius: 4)]),
                   ),
                 ),
-              if (_shown != null)
+              if (_shown != null && !_guiding)
+                Marker(point: _shown!, width: 34, height: 34, child: const _BlueDot()),
+              if (_navigating)
                 Marker(
                   point: _shown!,
                   width: 40,
@@ -447,42 +496,43 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
           child: Column(children: [
             const HelpTip('recorrido'),
             if (path.hasApprox) const HelpTip('tramo_aprox'),
-            if (_gpsOn && !_navigating) const HelpTip('gps'),
+            if (!_guiding) const HelpTip('gps'),
+            if (_guiding || _gpsMsg != null || _arrived != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
+                child: _gpsPanel(app, pattern, stops, day, path),
+              ),
           ]),
         ),
         Positioned(
-          left: 8,
-          right: 8,
-          bottom: 8,
-          // Los botones van encima del panel, sea cual sea su altura.
+          right: 12,
+          bottom: 16,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-            if (_gpsOn && !_follow)
+            if (_shown != null && !_follow)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: FloatingActionButton.small(
                   heroTag: 'centrar',
-                  tooltip: 'Volver a seguirme',
+                  tooltip: _guiding ? 'Volver a seguirme' : 'Centrar en mi posición',
                   onPressed: () {
                     _refollow?.cancel();
-                    setState(() => _follow = true);
+                    setState(() {
+                      _follow = true;
+                      if (!_guiding) _zoom = _toZoom = 16.5;
+                    });
                     _applyCamera();
                   },
-                  child: const Icon(Icons.center_focus_strong),
+                  child: const Icon(Icons.my_location),
                 ),
               ),
-            FloatingActionButton(
+            FloatingActionButton.extended(
               heroTag: 'gps',
-              tooltip: !_gpsOn ? 'Seguir mi posición' : 'Dejar de seguir',
-              backgroundColor: !_gpsOn ? null : Colors.blueAccent,
-              onPressed: _starting ? null : _toggleGps,
-              child: Icon(!_gpsOn ? Icons.my_location : Icons.location_disabled),
+              backgroundColor: _guiding ? Colors.grey.shade800 : Colors.blueAccent,
+              foregroundColor: Colors.white,
+              onPressed: _starting ? null : _toggleGuide,
+              icon: Icon(_guiding ? Icons.close : Icons.navigation),
+              label: Text(_guiding ? 'Terminar' : 'Guiar'),
             ),
-            const SizedBox(height: 8),
-            if (_gpsOn || _gpsMsg != null)
-              SizedBox(
-                  key: _panelKey,
-                  width: double.infinity,
-                  child: _gpsPanel(app, pattern, stops, day, path)),
           ]),
         ),
       ]);
@@ -522,87 +572,99 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
     return Column(children: [header, Expanded(child: body)]);
   }
 
-  /// Panel de abajo con la guía: próxima parada, siguiente, avisos útiles.
+  /// Cartel de arriba con la guía: giro, próxima parada y metros, en pequeño
+  /// para dejar ver el mapa.
   Widget _gpsPanel(AppState app, PatternData pattern, List<StopData> stops, DateTime day, RoutePath path) {
+    const small = TextStyle(fontSize: 13);
+    const title = TextStyle(fontSize: 16, fontWeight: FontWeight.bold);
     final fix = _fix;
     final lines = <Widget>[];
     if (_gpsMsg != null) {
-      lines.add(Text(_gpsMsg!, style: const TextStyle(fontSize: 16)));
-    } else if (fix != null && fix.wrongWay) {
-      // Sentido contrario: aviso grande; la próxima parada y los giros serían
-      // falsos, así que no se enseñan. Nunca se cambia de sentido solo.
-      lines.add(const Row(children: [
-        Icon(Icons.u_turn_left, size: 40, color: Colors.redAccent),
-        SizedBox(width: 8),
+      lines.add(Text(_gpsMsg!, style: small));
+    } else if (_arrived != null) {
+      lines.add(Row(children: [
+        const Icon(Icons.flag, size: 26, color: Colors.lightGreenAccent),
+        const SizedBox(width: 8),
         Expanded(
-          child: Text('Parece que vas en sentido contrario',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.redAccent)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('En cabecera: $_arrived', maxLines: 1, overflow: TextOverflow.ellipsis, style: title),
+            const Text('Guía terminada. Pulsa «Guiar» para la siguiente vuelta.', style: small),
+          ]),
         ),
       ]));
+    } else if (fix != null && fix.wrongWay) {
+      // Sentido contrario: la próxima parada y los giros serían falsos, así
+      // que no se enseñan. Nunca se cambia de sentido solo.
       final sug = _suggest;
+      lines.add(Row(children: [
+        const Icon(Icons.u_turn_left, size: 28, color: Colors.redAccent),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Parece que vas en sentido contrario', style: title.copyWith(color: Colors.redAccent)),
+            if (sug == null) const Text('Cambia el sentido en la lista de arriba.', style: small),
+          ]),
+        ),
+      ]));
       if (sug != null) {
         lines.add(Padding(
-          padding: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.only(top: 6),
           child: SizedBox(
             width: double.infinity,
-            height: 56,
+            height: 48,
             child: FilledButton(
               onPressed: () => setState(() => _patternId = sug.id),
               child: Text('Cambiar a ${patternLabel(app.line, sug)}',
-                  maxLines: 2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
+                  maxLines: 2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14)),
             ),
           ),
         ));
-      } else {
-        lines.add(const Text('Cambia el sentido en la lista de arriba.', style: TextStyle(fontSize: 16)));
       }
     } else if (fix != null && fix.confirming) {
-      lines.add(const Text('Confirmando sentido…',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)));
-      lines.add(const Text('El recorrido pasa dos veces por aquí. En cuanto avances unos metros '
-          'sale la próxima parada.', style: TextStyle(fontSize: 16)));
+      lines.add(const Text('Confirmando sentido… avanza unos metros', style: title));
     } else if (fix != null) {
-      final turn = fix.nextTurn;
-      if (turn != null && fix.offM < 60) {
-        lines.add(Row(children: [
-          Icon(
-              turn.sharp
-                  ? (turn.right ? Icons.turn_sharp_right : Icons.turn_sharp_left)
-                  : (turn.right ? Icons.turn_right : Icons.turn_left),
-              size: 40,
-              color: Colors.lightBlueAccent),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-                fix.toTurnM! < 30 ? 'Ahora: ${turn.text}' : 'En ${_m(fix.toTurnM!)}: ${turn.text}',
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.lightBlueAccent)),
-          ),
-        ]));
-        lines.add(const Divider(height: 10));
-      }
+      final turn = fix.offM < 60 ? fix.nextTurn : null;
       final n = fix.nextStop;
-      if (n == null) {
-        lines.add(const Text('Fin del recorrido', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)));
-      } else {
-        final s = stops[n];
-        final sup = app.isSuppressed(s.id, day);
-        lines.add(Text('Próxima: ${s.name}',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                decoration: sup ? TextDecoration.lineThrough : null)));
-        lines.add(Text(
-            '${_m(fix.toNextM!)}${n == stops.length - 1 ? ' · cabecera final' : ''}'
-            '${n + 1 < stops.length ? ' · después: ${stops[n + 1].name}' : ''}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 16)));
-        if (sup) {
-          lines.add(const Text('Parada marcada como suprimida: no hay que parar aquí.',
-              style: TextStyle(fontSize: 16, color: Colors.orangeAccent)));
-        }
+      final sup = n != null && app.isSuppressed(stops[n].id, day);
+      lines.add(Row(children: [
+        if (turn != null) ...[
+          Semantics(
+            label: turn.text,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(
+                  turn.sharp
+                      ? (turn.right ? Icons.turn_sharp_right : Icons.turn_sharp_left)
+                      : (turn.right ? Icons.turn_right : Icons.turn_left),
+                  size: 30,
+                  color: Colors.lightBlueAccent),
+              Text(fix.toTurnM! < 30 ? 'Ahora' : _m(fix.toTurnM!),
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.bold, color: Colors.lightBlueAccent)),
+            ]),
+          ),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(n == null ? 'Fin del recorrido' : stops[n].name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: title.copyWith(decoration: sup ? TextDecoration.lineThrough : null)),
+            if (n != null)
+              Text(
+                  n + 1 < stops.length ? 'Después: ${stops[n + 1].name}' : 'Cabecera final',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: small.copyWith(color: Colors.white70)),
+          ]),
+        ),
+        if (n != null) ...[
+          const SizedBox(width: 10),
+          Text(_m(fix.toNextM!), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        ],
+      ]));
+      if (sup) {
+        lines.add(Text('Parada suprimida: no hay que parar.', style: small.copyWith(color: Colors.orangeAccent)));
       }
       // Notas por delante en el recorrido (en los próximos 200 m y a menos
       // de 40 m de la calle por la que va), no las ya pasadas ni las de otra calle.
@@ -611,28 +673,46 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
             .candidates(note.lat, note.lon, 40)
             .any((c) => c.$1 >= fix.alongM - 10 && c.$1 <= fix.alongM + 200);
         if (ahead) {
-          lines.add(Text('Nota cerca: ${note.text}',
-              maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, color: Colors.amber)));
+          lines.add(Text('Nota: ${note.text}',
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: small.copyWith(color: Colors.amber)));
           break;
         }
       }
       if (fix.offM > 80) {
-        lines.add(Text(
-            'Vas a ${_m(fix.offM)} del recorrido dibujado (puede ser un desvío o la variante '
-            'equivocada: cámbiala arriba).',
-            style: const TextStyle(fontSize: 14, color: Colors.white70)));
+        lines.add(Text('Fuera del recorrido, a ${_m(fix.offM)}.', style: small.copyWith(color: Colors.white70)));
       }
     } else {
-      lines.add(const Text('Esperando señal GPS…', style: TextStyle(fontSize: 16)));
+      lines.add(const Text('Esperando señal GPS…', style: small));
     }
     return Card(
+      margin: EdgeInsets.zero,
       color: Colors.black.withValues(alpha: 0.85),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: lines),
       ),
     );
   }
+}
+
+/// Dónde está el autobús cuando no hay guía.
+class _BlueDot extends StatelessWidget {
+  const _BlueDot();
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(color: Colors.blueAccent.withValues(alpha: 0.25), shape: BoxShape.circle),
+        alignment: Alignment.center,
+        child: Container(
+          width: 20,
+          height: 20,
+          decoration: BoxDecoration(
+            color: Colors.blueAccent,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 3),
+            boxShadow: const [BoxShadow(blurRadius: 4)],
+          ),
+        ),
+      );
 }
 
 /// Nombre de una variante: el rótulo del CRTM y, si empieza y acaba en sitios

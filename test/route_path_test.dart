@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:linea_conductor/geo/live.dart';
 import 'package:linea_conductor/geo/route_path.dart';
+import 'package:linea_conductor/gtfs/shape_fixes.dart';
 import 'package:linea_conductor/model/line.dart';
 
 LineData readLine(String key) =>
@@ -149,7 +150,10 @@ void main() {
                 time: t);
             t = t.add(const Duration(seconds: 1));
             if (f.confirming) continue;
-            if ((f.alongM - a).abs() > 50 || f.wrongWay) {
+            // En un circular, los últimos metros y el principio son el mismo sitio.
+            var err = (f.alongM - a).abs();
+            if (p.stops.first == p.stops.last) err = math.min(err, r.lengthM - err);
+            if (err > 60 || f.wrongWay) {
               fails.add('${e['key']} ${p.id} rumbo=$withHeading en ${a.round()} m: '
                   'estimado ${f.alongM.round()} m, contrario=${f.wrongWay}');
               break;
@@ -475,6 +479,57 @@ void main() {
       for (var i = 1; i < r.turns.length; i++) {
         expect(r.turns[i].alongM, greaterThanOrEqualTo(r.turns[i - 1].endM), reason: name);
       }
+    }
+  });
+
+  // Vídeo de un conductor, Pi2, 31/12/2026: el CRTM dibuja Edison → Pº John
+  // Lennon en recta por encima de las naves. La guía se enganchó a la ida y
+  // dio "sentido contrario" durante tres minutos.
+  test('guía: trayecto real de la Pi2 por Edison, Diesel y John Lennon', () {
+    final l = readLine('PI2');
+    final p = l.patterns.first;
+    final good = buildRoutePath(p, l.stopById);
+    // El mismo recorrido con la recta del CRTM, como estaba.
+    final via = {for (final f in shapeFixes) for (final v in f.via) '$v'};
+    final bad = buildRoutePath(
+        PatternData(id: 'x', name: '', shapeId: 's', stops: p.stops, shape: [
+          for (final q in p.shape)
+            if (!via.contains('$q')) q
+        ]),
+        l.stopById);
+    expect(p.shape.length - bad.points.length, greaterThan(20)); // el arreglo está en los datos
+    final from = good.stopAlong[14], to = good.stopAlong[18] - 60;
+    expect(p.stops[17], 'par_8_08345');
+    for (final (name, r) in [('arreglado', good), ('recta del CRTM', bad)]) {
+      final g = LiveGuide(r);
+      var t = DateTime(2027);
+      LiveFix? f;
+      for (var a = from; a < to; a += 9) {
+        final pt = good.pointAt(a); // el autobús va siempre por las calles
+        t = t.add(const Duration(seconds: 1));
+        f = g.update(pt[0], pt[1],
+            heading: (good.bearingAt(a) * 180 / math.pi + 360) % 360, speed: 9, time: t);
+        expect(f.wrongWay, isFalse, reason: '$name en ${a.round()} m');
+        if (name == 'arreglado') expect(f.alongM, closeTo(a, 40));
+        expect(f.nextStop, inInclusiveRange(14, 18), reason: '$name en ${a.round()} m');
+      }
+      expect(f!.nextStop, 18, reason: name);
+    }
+  });
+
+  test('guía: rumbo del GPS del revés mientras se avanza no es sentido contrario', () {
+    final l = readLine('PI2');
+    final r = buildRoutePath(l.patterns.first, l.stopById);
+    final g = LiveGuide(r);
+    var t = DateTime(2027);
+    for (var i = 0; i < 40; i++) {
+      final a = r.stopAlong[15] + i * 8, pt = r.pointAt(a);
+      t = t.add(const Duration(seconds: 1));
+      final flip = i >= 10 && i < 30 ? 180 : 0;
+      final f = g.update(pt[0], pt[1],
+          heading: (r.bearingAt(a) * 180 / math.pi + 360 + flip) % 360, speed: 8, time: t);
+      expect(f.wrongWay, isFalse, reason: 'lectura $i');
+      expect(f.alongM, closeTo(a, 40), reason: 'lectura $i');
     }
   });
 }

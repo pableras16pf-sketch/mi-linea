@@ -111,7 +111,7 @@ class NotesScreen extends StatelessWidget {
             onPressed: () async {
               Navigator.pop(ctx);
               try {
-                await SharePlus.instance.share(ShareParams(
+                final r = await SharePlus.instance.share(ShareParams(
                   files: [
                     XFile.fromData(Uint8List.fromList(utf8.encode(text)),
                         name: name, mimeType: 'application/json')
@@ -119,6 +119,11 @@ class NotesScreen extends StatelessWidget {
                   fileNameOverrides: [name],
                   text: 'Notas de la línea ${app.lineLabel} (app Mi Línea)',
                 ));
+                // En algunos navegadores no se abre nada: se descarga o ni eso.
+                if (r.status == ShareResultStatus.unavailable && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content: Text('Si no se ha abierto nada, busca el archivo en Descargas o usa «Copiar».')));
+                }
               } catch (_) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

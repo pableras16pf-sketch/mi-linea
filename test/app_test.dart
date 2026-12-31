@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:linea_conductor/app_state.dart';
 import 'package:linea_conductor/main.dart';
+import 'package:linea_conductor/screens/info_screen.dart';
 import 'package:linea_conductor/model/line.dart';
 import 'package:linea_conductor/store/store.dart';
 
@@ -60,10 +61,36 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Cambiar').first);
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Seleccionar fecha'), findsOneWidget);
+    expect(find.text('Elige el día'), findsOneWidget);
     expect(find.text('Cancelar'), findsOneWidget);
     expect(find.text('Select date'), findsNothing);
     final l = tester.getTopLeft(find.text('L').first).dx, d = tester.getTopLeft(find.text('D').first).dx;
     expect(l, lessThan(d));
+  });
+
+  test('la versión que se enseña es la de la app', () {
+    expect(File('pubspec.yaml').readAsStringSync(), contains('\nversion: $appVersion+'));
+  });
+
+  testWidgets('añadir una salida lo confirma y Mi turno se abre en ese día', (tester) async {
+    final line = LineData.fromJson(jsonDecode(File('assets/lines/PI2.json').readAsStringSync()));
+    final store = await tester.runAsync(() => AppStore.open(backend: MemoryBackend()));
+    final state = AppState(line, store!);
+    await tester.pumpWidget(AppScope(state: state, child: const LineaApp()));
+    await tester.tap(find.text('Horarios'));
+    await tester.pumpAndSettle();
+    if (find.text('Ir al próximo día con servicio').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Ir al próximo día con servicio'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.textContaining('Llega ').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Añadir a mi turno'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Añadida al turno del ${fmtDate(state.shiftDay!)}'), findsOneWidget);
+    await tester.tap(find.text('Mi turno'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Turno del ${weekdayNames[state.shiftDay!.weekday - 1]} ${fmtDate(state.shiftDay!)}'),
+        findsOneWidget);
   });
 }

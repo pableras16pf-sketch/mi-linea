@@ -36,6 +36,9 @@ class AppState extends ChangeNotifier {
   /// el panel de la próxima parada (los avisos nuevos se ven en el contador).
   bool navigating = false;
 
+  /// Día de la última salida añadida o quitada: "Mi turno" se abre en él.
+  DateTime? shiftDay;
+
   AppState(this.line, this.store,
       {List<String>? warnings, List<LineIndexEntry>? index, AvisosServer? server})
       : warnings = warnings ?? [if (store.loadError != null) store.loadError!],

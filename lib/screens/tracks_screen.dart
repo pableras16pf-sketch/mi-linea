@@ -90,7 +90,7 @@ class TracksScreen extends StatelessWidget {
               const SizedBox(height: 12),
               Text(best == null
                   ? 'No se parece claramente a ninguna línea. Elige con cuál compararla:'
-                  : 'Parece la línea ${app.entryFor(best)?.label ?? best} (${matches.first.pct.round()} % de la ruta va por ella). '
+                  : 'Parece la línea ${app.entryFor(best)?.label ?? best}. '
                       'Cámbiala si no es:'),
               DropdownButton<String>(
                 isExpanded: true,
@@ -99,7 +99,7 @@ class TracksScreen extends StatelessWidget {
                   for (final m in matches)
                     DropdownMenuItem(
                       value: m.line.key,
-                      child: Text('${m.line.label} · ${m.pct.round()} % · ${m.line.longName}',
+                      child: Text('${m.line.label} · ${m.line.longName}',
                           overflow: TextOverflow.ellipsis),
                     ),
                 ],
@@ -262,10 +262,12 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
           for (var i = 1; i < cmp.passages.length; i++)
             _passageTile(line, cmp.passages[i - 1], cmp.passages[i], scheduledFromStart),
         ] else
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text('La grabación no tiene horas o no pasa cerca de las paradas: '
-                'no se pueden calcular tiempos.'),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(rec == null
+                ? 'La grabación no tiene horas: no se pueden calcular tiempos entre paradas.'
+                : 'La grabación no pasa por dos paradas de este recorrido: '
+                    'no se pueden calcular tiempos entre paradas.'),
           ),
         const SizedBox(height: 24),
       ]),

@@ -14,10 +14,9 @@ const helpTips = <String, (IconData, String)>{
   ),
   'gps': (
     Icons.my_location,
-    'Con el botón del GPS el mapa te sigue como un navegador: gira con el autobús, lo ya recorrido '
-        'se queda en gris y arriba del panel salen los giros. Abajo ves la próxima parada. La pantalla '
-        'no se apaga. Pon el móvil en un soporte y no lo toques conduciendo. Si vas en el otro sentido, '
-        'cámbialo arriba.'
+    'El punto azul es tu posición. Con «Guiar» el mapa te sigue y gira con el autobús, y arriba salen '
+        'el giro, la próxima parada y los metros. En cabecera la guía termina sola. Pon el móvil en un '
+        'soporte y no lo toques conduciendo.',
   ),
   'tramo_aprox': (
     Icons.timeline,
@@ -26,7 +25,7 @@ const helpTips = <String, (IconData, String)>{
   ),
   'horarios': (
     Icons.schedule,
-    'Cambia de día con las flechas. Toca una salida para ver todas sus horas de paso y añadirla a tu turno. '
+    'Cambia de día con «Cambiar». Toca una salida para ver todas sus horas de paso y añadirla a tu turno. '
         'Si el día es festivo te lo avisa arriba.'
   ),
   'turno': (

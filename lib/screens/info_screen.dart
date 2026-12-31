@@ -6,6 +6,10 @@ import '../model/holidays.dart';
 import '../model/line.dart';
 import 'help_tip.dart';
 
+/// Versión de la app, para decirla al avisar de un fallo. Un test comprueba
+/// que es la de pubspec.yaml.
+const appVersion = '1.2.0';
+
 class InfoScreen extends StatefulWidget {
   const InfoScreen({super.key});
   @override
@@ -37,6 +41,7 @@ class _InfoScreenState extends State<InfoScreen> {
         Text('Línea ${app.lineLabel}', style: Theme.of(context).textTheme.titleLarge),
         Text(line.longName),
         const SizedBox(height: 12),
+        const Text('Versión de la app: $appVersion'),
         Text('Versión de los datos: ${line.meta.feedVersion}'),
         Text('Generados: ${line.meta.generatedAt.split('T').first}'),
         Text('Horarios válidos hasta: ${_fmtYmd(last)}',
@@ -114,7 +119,7 @@ class _InfoScreenState extends State<InfoScreen> {
             'por esta app. El CRTM avisa de que son datos parciales y no garantiza su exactitud.\n\n'
             'Esta app no es oficial: no está hecha ni respaldada por el CRTM ni por ninguna '
             'empresa operadora.\n\n'
-            'Mapas: © colaboradores de OpenStreetMap.\n\n'
+            'Mapas, y los tramos del recorrido corregidos por calles: © colaboradores de OpenStreetMap (ODbL).\n\n'
             'Notas, turnos, paradas suprimidas y rutas GPX se guardan sólo en este móvil.'),
         TextButton(
           onPressed: () => launchUrl(Uri.parse('https://www.crtm.es/licencia-de-uso')),

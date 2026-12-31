@@ -15,10 +15,13 @@ class ShiftScreen extends StatefulWidget {
 
 class _ShiftScreenState extends State<ShiftScreen> {
   DateTime _day = today();
+  DateTime? _seen; // último día tocado en Horarios que ya se enseñó
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    // Tras añadir una salida en Horarios, se abre en ese día y no en hoy.
+    if (app.shiftDay != null && app.shiftDay != _seen) _day = _seen = app.shiftDay!;
     final line = app.line;
     final key = ymd(_day);
     final shift = app.store.shifts[key];
@@ -88,9 +91,11 @@ class _ShiftScreenState extends State<ShiftScreen> {
           onPressed: () async {
             final d = await showDatePicker(
                 context: context,
+                helpText: 'Elige el día',
+                confirmText: 'Aceptar',
                 initialDate: _day,
                 firstDate: today().subtract(const Duration(days: 30)),
-                lastDate: today().add(const Duration(days: 90)));
+                lastDate: today().add(const Duration(days: 400)));
             if (d != null) setState(() => _day = d);
           },
         ),
@@ -138,7 +143,8 @@ class _ShiftScreenState extends State<ShiftScreen> {
 
   Future<void> _addRelief(BuildContext context, String key) async {
     final app = AppScope.of(context);
-    final t = await showTimePicker(context: context, initialTime: TimeOfDay.now());
+    final t = await showTimePicker(
+        context: context, helpText: 'Elige la hora', confirmText: 'Aceptar', initialTime: TimeOfDay.now());
     if (t == null || !context.mounted) return;
     final place = TextEditingController();
     final note = TextEditingController();

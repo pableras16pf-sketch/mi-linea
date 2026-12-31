@@ -125,6 +125,8 @@ Future<void> _suppressDialog(BuildContext context, StopData stop) async {
               onPressed: () async {
                 final d = await showDatePicker(
                     context: ctx,
+                    helpText: 'Elige el día',
+                    confirmText: 'Aceptar',
                     firstDate: today(),
                     lastDate: today().add(const Duration(days: 730)));
                 if (d != null) setSt(() => until = d);

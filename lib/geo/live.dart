@@ -36,6 +36,7 @@ class LiveGuide {
   double? _last; // metros recorridos en la última lectura aceptada
   DateTime? _lastTime;
   double? _lastLat, _lastLon; // posición de esa lectura
+  DateTime? _offSince; // desde cuándo
   var _wasOff = false; // la última lectura estaba fuera del recorrido
   double _high = 0; // lo más lejos que ha llegado en el tramo actual
   double _low = 0; // lo más atrás que ha ido desde entonces
@@ -43,6 +44,7 @@ class LiveGuide {
   int _jumpNeed = 3; // lecturas seguidas que hacen falta para aceptarlo
   double? _jumpAlong;
   DateTime? _wrongSince;
+  double _wrongFrom = 0; // metros del recorrido al empezar la sospecha
 
   /// Circular: acaba donde empieza, así que al terminar puede dar otra vuelta.
   late final bool _circular = path.points.length > 1 &&
@@ -72,8 +74,11 @@ class LiveGuide {
       // Fuera del recorrido (desvío, cochera): se toma la pasada más cercana
       // sin saltar lejos de donde iba si se sabe.
       (along, off) = path.project(lat, lon, near: _last);
-      if (_last != null && off > 150) (along, off) = path.project(lat, lon);
+      // Y no se da por hecho que esté en otra pasada sólo por pasar cerca:
+      // se queda donde iba hasta que vuelva al recorrido.
+      if (_last != null) along = _last!;
       _wasOff = true;
+      _offSince ??= time;
     } else if (_last == null) {
       (along, off, confirming) = _firstFix(cands, gpsHead, speed, time);
     } else {
@@ -96,6 +101,13 @@ class LiveGuide {
         final (a, d) = c;
         var s = d;
         final da = advance(a);
+        if (_wasOff) {
+          // Vuelve de fuera: puede entrar por cualquier punto, mejor por
+          // delante de donde se salió y yendo en su sentido.
+          if (da < -back) s += 60;
+          if (gpsHead != null && _angle(gpsHead, path.bearingAt(a)) > math.pi / 3) s += 80;
+          return s + da.abs() * 0.005;
+        }
         if (da > ahead) s += (da - ahead) * 0.5 + 150;
         if (da < 0) s += -da * 0.4; // ir hacia atrás cuesta: el autobús avanza
         // Preferir avanzar lo que da la velocidad (en lazos y rotondas las dos
@@ -110,7 +122,17 @@ class LiveGuide {
       (along, off) = ranked.first;
       var da = advance(along);
       var accepted = false; // salto grande dado por bueno
-      if (da > ahead || da < -math.max(ahead, back)) {
+      // Fuera del recorrido, cruzarse con un tramo ya hecho y en contra no es
+      // volver a él: se espera a que encaje (o a que siga así un buen rato).
+      final hold = (_wasOff || da < -math.max(ahead, back)) &&
+          gpsHead != null &&
+          da < -back &&
+          _angle(gpsHead, path.bearingAt(along)) > math.pi / 3 &&
+          time.difference(_offSince ??= time).inSeconds < 90;
+      if (hold) {
+        along = _last!;
+        off = cands.map((c) => c.$2).reduce(math.min);
+      } else if (!_wasOff && (da > ahead || da < -math.max(ahead, back))) {
         // Salto grande: sólo se acepta si se repite (3 lecturas, o 2 tras un
         // hueco corto, normal en tráfico lento) o si ha pasado un rato sin
         // GPS. Mientras, se sigue en la pasada más próxima y, si no la hay
@@ -119,10 +141,12 @@ class LiveGuide {
           _jump++;
         } else {
           _jump = 1;
-          _jumpNeed = gap ? 2 : 3;
+          _jumpNeed = 3;
         }
+        if (gap) _jumpNeed = 2;
         _jumpAlong = along;
-        accepted = dt > 30 || _jump >= _jumpNeed;
+        // Tras un rato sin GPS basta una lectura, pero sólo si es precisa.
+        accepted = (dt > 30 && acc <= 50) || _jump >= _jumpNeed;
         if (!accepted) {
           final near = cands.reduce((x, y) => (x.$1 - _last!).abs() < (y.$1 - _last!).abs() ? x : y);
           final dn = near.$1 - _last!;
@@ -135,12 +159,19 @@ class LiveGuide {
       }
       // Se ha recolocado, no ha ido marcha atrás: retrocede más de lo posible,
       // vuelve de fuera del recorrido o ha pasado un rato sin GPS.
-      if (accepted || along < _last! - ahead || _wasOff || (dt > 30 && da < -back)) _restart(along);
-      _wasOff = false;
+      if (accepted || along < _last! - ahead || (_wasOff && !hold) || (dt > 30 && da < -back)) _restart(along);
+      _wasOff = hold;
+      if (!hold) _offSince = null;
       // Circular que sale por la misma calle por la que llegó: si "retrocede"
       // desde el final y encaja con el principio, es que empieza otra vuelta.
       if (_circular && _high > path.lengthM - 150 && _high - along >= 60) {
-        final start = cands.where((c) => c.$1 < 600 && c.$2 <= off + 25).toList();
+        final start = cands
+            .where((c) =>
+                c.$1 < 600 &&
+                c.$2 <= off + 25 &&
+                // y va en el sentido de la salida, no terminando la vuelta
+                (gpsHead == null || _angle(gpsHead, path.bearingAt(c.$1)) < math.pi / 3))
+            .toList();
         if (start.isNotEmpty) {
           (along, off) = start.reduce((x, y) => x.$2 <= y.$2 ? x : y);
           _restart(along);
@@ -152,15 +183,36 @@ class LiveGuide {
     // al del recorrido, en los dos casos sostenido unos segundos. En cuanto
     // vuelve a avanzar 60 m se olvida lo retrocedido (un desvío, una maniobra).
     var wrongWay = false;
-    if (!confirming && off < maxD) {
+    if (!confirming && off < maxD && !_wasOff) {
       if (_last == null) _restart(along);
       if (along > _high && acc <= 30) _high = _low = along;
       if (along < _low) _low = along;
       final diff = gpsHead == null ? null : _angle(gpsHead, path.bearingAt(along));
       if (along - _low >= 60 || (diff != null && diff < math.pi / 3)) _restart(along);
       if (_high - along >= 150 || (diff != null && diff > 2 * math.pi / 3)) {
+        if (_wrongSince == null) _wrongFrom = along;
+        // Si mientras tanto avanza por el recorrido, el que falla es el rumbo
+        // del GPS (rebotes entre edificios), no el autobús.
+        if (along - _wrongFrom > 15) {
+          _wrongSince = null;
+          _wrongFrom = along;
+        }
         _wrongSince ??= time;
         wrongWay = time.difference(_wrongSince!).inSeconds >= 5;
+        if (wrongWay && gpsHead != null) {
+          // ¿Va bien, pero por el otro carril de una avenida por la que la
+          // línea pasa en los dos sentidos? Entonces es que va por la otra.
+          final ok = cands
+              .where((c) => c.$2 <= off + 30 && _angle(gpsHead, path.bearingAt(c.$1)) < math.pi / 4)
+              .toList();
+          if (ok.isNotEmpty) {
+            // Entre varias, la primera por delante de donde iba.
+            final fwd = ok.where((c) => c.$1 > _high).toList();
+            (along, off) = (fwd.isEmpty ? ok : fwd).reduce((x, y) => x.$1 <= y.$1 ? x : y);
+            _restart(along);
+            wrongWay = false;
+          }
+        }
       } else {
         _wrongSince = null;
       }
@@ -254,6 +306,7 @@ class LiveGuide {
     _lastTime = null;
     _lastLat = _lastLon = null;
     _wasOff = false;
+    _offSince = null;
     _high = _low = 0;
     _jump = 0;
     _jumpAlong = null;

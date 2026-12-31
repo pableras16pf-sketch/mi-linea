@@ -15,12 +15,16 @@ abiertos del CRTM, y lo demás lo apunta el propio conductor en su móvil.
   **discontinuo**. Con los datos de 20261205 sólo le pasa a la variante Pi2 Carpetania–Los
   Gavilanes (el CRTM publica ese trazado incompleto).
 - **Las flechas se adaptan al zoom**: misma separación en pantalla y más grandes al acercar.
-- **Modo navegación** (botón GPS, abajo a la derecha): el mapa gira con el autobús y lo deja en la
-  parte de abajo para ver más calle por delante; se mueve suave entre posiciones; el zoom cambia
-  con la velocidad; lo recorrido queda en gris y las flechas sólo salen por delante; avisa de los
-  giros ("En 150 m: gira a la derecha"), calculados del trazado (sin nombres de calle, que el CRTM
-  no publica; en rotondas son aproximados). La pantalla no se apaga mientras está activo.
-- **GPS**: un panel enseña la próxima parada,
+- **Punto azul**: tu posición, siempre que el mapa está a la vista y con permiso de ubicación.
+- **Guía** (botón «Guiar»): el mapa gira con el autobús y lo deja en la parte de abajo para ver más
+  calle por delante; el zoom cambia con la velocidad; lo recorrido queda en gris y las flechas sólo
+  salen por delante; avisa de los giros, calculados del trazado (sin nombres de calle, que el CRTM no
+  publica; en rotondas son aproximados). La pantalla no se apaga. **Termina sola en cabecera** y
+  sigue el punto azul.
+- **Tramos corregidos** (`lib/gtfs/shape_fixes.dart`): donde el CRTM dibuja una recta por encima de
+  los edificios y un conductor lo ha comprobado, se usa el camino por calles de OpenStreetMap (ODbL).
+  Por ahora, Pi2 de Edison-Franklin a Pº John Lennon-Est. Getafe Industrial.
+- **Cartel de arriba**: enseña la próxima parada,
   a cuántos metros va, la siguiente, si está suprimida y si hay una nota tuya por delante.
   Donde el recorrido pasa dos veces por la misma calle (ida y vuelta, circulares), usa el sentido
   de la marcha y lo recorrido antes para saber por cuál va; si al encender aún no lo sabe, dice
@@ -178,7 +182,7 @@ Requisitos: Flutter 3.50 (stable) y Android SDK.
 
 ```bash
 flutter pub get
-flutter test                 # 68 pruebas: GTFS, 39 líneas, detección de línea, calendario, festivos oficiales, plantilla de domingos, GPX/desvíos, guía GPS (todas las variantes, sentido contrario), notas, avisos compartidos, datos dañados, arranque de la app
+flutter test                 # 72 pruebas: GTFS, 39 líneas, detección de línea, calendario, festivos oficiales, plantilla de domingos, GPX/desvíos, guía GPS (todas las variantes, sentido contrario), notas, avisos compartidos, datos dañados, arranque de la app
 flutter build apk --release  # → build/app/outputs/flutter-apk/app-release.apk
 ```
 

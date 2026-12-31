@@ -1,12 +1,14 @@
 import '../geo/simplify.dart';
 import '../model/line.dart';
 import 'csv.dart';
+import 'shape_fixes.dart';
 
 /// Súbelo en uno cada vez que cambie cómo se corrigen o preparan los datos y
 /// se regeneren con el mismo GTFS: así los de la app sustituyen a los que el
 /// conductor descargó antes con esa misma versión del CRTM.
 /// 1: horas desplazadas una hora corregidas.
-const dataRevision = 1;
+/// 2: tramos rectos del CRTM corregidos (shape_fixes.dart).
+const dataRevision = 2;
 
 /// Extrae una línea de un GTFS (ficheros ya descomprimidos como texto).
 /// [files] usa como clave el nombre del fichero: 'routes.txt', 'trips.txt', ...
@@ -189,6 +191,7 @@ Map<String, LineData> extractLines(
     if (pats.isEmpty) continue;
     for (final p in pats) {
       p.shape.addAll(shapes[p.shapeId] ?? const []);
+      fixShape(p.shape);
     }
     final ts = lineTrips[rid]!..sort((a, b) => a.times.first.compareTo(b.times.first));
     final stopIds = {for (final p in pats) ...p.stops};
