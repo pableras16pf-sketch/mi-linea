@@ -258,3 +258,8 @@ assets/lines/  datos de línea ya preparados
 - Mapa sin conexión (descargar teselas de la zona).
 - Interurbanos: incidencias de la DGT (NAP, DATEX II) para A-4, M-40, M-45...
 - Tiempo real: sólo si el CRTM lo publica como dato abierto (hoy no aparece en su portal).
+
+## Derechos
+
+© 2026 El autor de Mi Línea. **Todos los derechos reservados**: ver [LICENSE](LICENSE). Los datos del
+CRTM, los mapas y tramos de OpenStreetMap y las bibliotecas conservan sus propias licencias.

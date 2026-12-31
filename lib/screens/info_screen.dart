@@ -8,7 +8,7 @@ import 'help_tip.dart';
 
 /// Versión de la app, para decirla al avisar de un fallo. Un test comprueba
 /// que es la de pubspec.yaml.
-const appVersion = '1.3.0';
+const appVersion = '1.3.1';
 
 class InfoScreen extends StatefulWidget {
   const InfoScreen({super.key});
@@ -120,6 +120,9 @@ class _InfoScreenState extends State<InfoScreen> {
             'Esta app no es oficial: no está hecha ni respaldada por el CRTM ni por ninguna '
             'empresa operadora.\n\n'
             'Mapas, y los tramos del recorrido corregidos por calles: © colaboradores de OpenStreetMap (ODbL).\n\n'
+            '© 2026 El autor de Mi Línea. Todos los derechos reservados. No se permite copiar, modificar '
+            'ni redistribuir la app sin su permiso. Los datos del CRTM y los mapas de OpenStreetMap '
+            'conservan sus propias licencias.\n\n'
             'Notas, turnos, paradas suprimidas y rutas GPX se guardan sólo en este móvil.'),
         TextButton(
           onPressed: () => launchUrl(Uri.parse('https://www.crtm.es/licencia-de-uso')),

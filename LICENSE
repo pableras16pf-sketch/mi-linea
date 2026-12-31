@@ -1,0 +1,18 @@
+Mi Línea
+© 2026 El autor de Mi Línea (usuario de GitHub: pableras16pf-sketch).
+Todos los derechos reservados.
+
+El código, el diseño y los textos de esta aplicación son de su autor. Que se
+puedan ver en este repositorio no da permiso para copiarlos, modificarlos,
+redistribuirlos ni publicarlos, enteros o en parte, sin su autorización por
+escrito. Se puede usar la aplicación en la dirección en la que la publica su
+autor.
+
+Lo anterior no afecta a lo que no es del autor, que conserva sus condiciones:
+
+- Horarios, paradas y recorridos: Consorcio Regional de Transportes de Madrid
+  (CRTM), Portal de Datos Abiertos. https://www.crtm.es/licencia-de-uso
+- Mapas y tramos del recorrido corregidos por calles (geometría de
+  lib/gtfs/shape_fixes.dart y su copia en assets/lines/): © colaboradores de
+  OpenStreetMap, licencia ODbL. https://www.openstreetmap.org/copyright
+- Flutter y las demás bibliotecas: la licencia de cada una.
