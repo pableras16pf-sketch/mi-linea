@@ -215,7 +215,7 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
       ),
       body: ListView(children: [
         SizedBox(
-          height: 320,
+          height: (MediaQuery.sizeOf(context).height * 0.6).clamp(320.0, 560.0),
           child: BaseMap(fitPoints: pts, insideScroll: true, layers: [
             if (pattern != null)
               ...routeLayers(routePathOf(pattern, line.stopById), Colors.red.withValues(alpha: 0.75),

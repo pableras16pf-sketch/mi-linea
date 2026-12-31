@@ -124,7 +124,14 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
   Future<void> _toggleGuide() async {
     if (_guiding) return _endGuide();
     if (!_gpsOn) await _startGps();
-    if (!_gpsOn || !mounted) return;
+    if (!mounted) return;
+    if (!_gpsOn) {
+      // El cartel puede estar ya puesto: que se note que se ha pulsado.
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(_gpsMsg ?? 'Sin ubicación no se puede guiar.')));
+      return;
+    }
     _arrivedOff?.cancel();
     _guide?.reset();
     setState(() {

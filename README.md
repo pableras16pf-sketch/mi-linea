@@ -12,8 +12,9 @@ abiertos del CRTM, y lo demás lo apunta el propio conductor en su móvil.
 - El recorrido lleva **flechas** con el sentido de la marcha y las paradas son puntos pequeños
   (no tapan la línea al alejar el mapa).
 - Si el trazado del CRTM no pasa por alguna parada, ese tramo se une en recta y se pinta
-  **discontinuo**. Con los datos de 20261205 sólo le pasa a la variante Pi2 Carpetania–Los
-  Gavilanes (el CRTM publica ese trazado incompleto).
+  **discontinuo**. Con los datos de 20261205 y los tramos corregidos no le pasa a ninguna variante.
+- Donde el recorrido pasa dos veces por la misma calle, cada parada se coloca en la pasada que la
+  deja a la derecha de la marcha.
 - **Las flechas se adaptan al zoom**: misma separación en pantalla y más grandes al acercar.
 - **Punto azul**: tu posición, siempre que el mapa está a la vista y con permiso de ubicación.
 - **Guía** (botón «Guiar»): el mapa gira con el autobús y lo deja en la parte de abajo para ver más
@@ -22,8 +23,9 @@ abiertos del CRTM, y lo demás lo apunta el propio conductor en su móvil.
   publica; en rotondas son aproximados). La pantalla no se apaga. **Termina sola en cabecera** y
   sigue el punto azul.
 - **Tramos corregidos** (`lib/gtfs/shape_fixes.dart`): donde el CRTM dibuja una recta por encima de
-  los edificios y un conductor lo ha comprobado, se usa el camino por calles de OpenStreetMap (ODbL).
-  Por ahora, Pi2 de Edison-Franklin a Pº John Lennon-Est. Getafe Industrial.
+  los edificios, o no publica el trazado, se usa el camino por calles de OpenStreetMap (ODbL). Comprobado
+  por un conductor: Pi2 de Edison-Franklin a Pº John Lennon. Sin comprobar aún: Pi2 en Los Gavilanes
+  y 428 entre la estación Getafe Centro y Pza. Alcalde Juan Vergara.
 - **Cartel de arriba**: enseña la próxima parada,
   a cuántos metros va, la siguiente, si está suprimida y si hay una nota tuya por delante.
   Donde el recorrido pasa dos veces por la misma calle (ida y vuelta, circulares), usa el sentido
@@ -182,7 +184,7 @@ Requisitos: Flutter 3.50 (stable) y Android SDK.
 
 ```bash
 flutter pub get
-flutter test                 # 72 pruebas: GTFS, 39 líneas, detección de línea, calendario, festivos oficiales, plantilla de domingos, GPX/desvíos, guía GPS (todas las variantes, sentido contrario), notas, avisos compartidos, datos dañados, arranque de la app
+flutter test                 # 74 pruebas: GTFS, 39 líneas, detección de línea, calendario, festivos oficiales, plantilla de domingos, GPX/desvíos, guía GPS (todas las variantes, sentido contrario), notas, avisos compartidos, datos dañados, arranque de la app
 flutter build apk --release  # → build/app/outputs/flutter-apk/app-release.apk
 ```
 

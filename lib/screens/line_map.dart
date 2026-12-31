@@ -89,7 +89,7 @@ List<Widget> routeLayers(RoutePath path, Color color, {double width = 5, bool ar
 /// Punto de parada pequeño (no tapa el recorrido al alejar el mapa).
 Widget stopDot({required Color color, bool suppressed = false, bool head = false}) => Container(
       decoration: BoxDecoration(
-        color: suppressed ? Colors.red : Colors.white,
+        color: suppressed ? Colors.red : Colors.black,
         shape: BoxShape.circle,
         border: Border.all(color: suppressed ? Colors.white : color, width: head ? 4 : 3),
         boxShadow: const [BoxShadow(blurRadius: 2, color: Colors.black54)],
