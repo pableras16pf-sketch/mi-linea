@@ -214,7 +214,11 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
         ],
       ),
       body: ListView(children: [
-        SizedBox(
+        // En pantallas anchas, un mapa a todo el ancho enseñaría media ciudad.
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: SizedBox(
           height: (MediaQuery.sizeOf(context).height * 0.6).clamp(320.0, 560.0),
           child: BaseMap(fitPoints: pts, insideScroll: true, layers: [
             if (pattern != null)
@@ -226,6 +230,8 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
                 Polyline(points: pts.sublist(s.from, s.to + 1), strokeWidth: 5, color: Colors.orange),
             ]),
           ]),
+        ),
+          ),
         ),
         const Padding(
           padding: EdgeInsets.all(8),

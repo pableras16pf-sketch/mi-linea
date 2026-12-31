@@ -309,7 +309,7 @@ RoutePath buildRoutePath(PatternData p, Map<String, StopData> stopById, {double 
       for (final c in found) {
         for (final b in passes.last) {
           if (b.along > c.along + 0.01 || b.total == double.infinity) continue;
-          final t = b.total + c.cost + (c.along - b.along > far ? 200 : 0);
+          final t = b.total + c.cost + (c.along - b.along > far ? 200 + (c.along - b.along - far) * 0.1 : 0);
           if (t < c.total) {
             c.total = t;
             c.back = b;

@@ -419,7 +419,7 @@ Future<void> _joinDialog(BuildContext context) async {
         TextField(
             controller: alias,
             decoration: const InputDecoration(
-                labelText: 'Cómo te verán (opcional)', hintText: 'Ej.: Pablo T. o tu nº de conductor')),
+                labelText: 'Cómo te verán (opcional)', hintText: 'Ej.: Ana R. o tu nº de conductor')),
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),

@@ -184,7 +184,7 @@ Requisitos: Flutter 3.50 (stable) y Android SDK.
 
 ```bash
 flutter pub get
-flutter test                 # 74 pruebas: GTFS, 39 líneas, detección de línea, calendario, festivos oficiales, plantilla de domingos, GPX/desvíos, guía GPS (todas las variantes, sentido contrario), notas, avisos compartidos, datos dañados, arranque de la app
+flutter test                 # 76 pruebas: GTFS, 39 líneas, detección de línea, calendario, festivos oficiales, plantilla de domingos, GPX/desvíos, guía GPS (todas las variantes, sentido contrario), notas, avisos compartidos, datos dañados, arranque de la app
 flutter build apk --release  # → build/app/outputs/flutter-apk/app-release.apk
 ```
 

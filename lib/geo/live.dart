@@ -46,10 +46,13 @@ class LiveGuide {
   static double arrivalM(RoutePath path, List<String> stopNames) {
     final n = stopNames.length;
     if (n < 3 || path.stopAlong.length != n || stopNames[n - 1] != stopNames[n - 2]) return path.lengthM;
-    return path.lengthM - path.stopAlong[n - 2] <= 800 ? path.stopAlong[n - 2] : path.lengthM;
+    final a = path.pointAt(path.stopAlong[n - 2]), b = path.points.last;
+    final same = distanceM(a[0], a[1], b[0], b[1]) <= 200 && path.lengthM - path.stopAlong[n - 2] <= 800;
+    return same ? path.stopAlong[n - 2] : path.lengthM;
   }
 
   double? _from; // metros donde empezó la guía
+  double _minEnd = double.infinity; // lo más cerca que ha estado de la cabecera
   var _departing = false; // empezada en la cabecera de un circular, sin salir aún
 
   double? _last; // metros recorridos en la última lectura aceptada
@@ -100,6 +103,16 @@ class LiveGuide {
       // El rodeo de cabecera (la glorieta, por ejemplo) va en el trazado y puede
       // alejarse más que la distancia que se admite fuera de él.
       _departing = cands.isEmpty ? toStart < 300 : toStart < 700 && ends + 25 < rest;
+      // Salvo que aún esté llegando: antes de la parada de bajada, en marcha y
+      // en el sentido de la llegada, no de la salida.
+      if (_departing && gpsHead != null) {
+        bool going(bool Function(double) where) => cands
+            .any((c) => where(c.$1) && c.$2 <= ends + 25 && _angle(gpsHead, path.bearingAt(c.$1)) < math.pi / 4);
+        if (going((a) => a >= zone && a < arriveM - 15) && !going((a) => a < 300 || a > arriveM)) {
+          _departing = false;
+          cands.removeWhere((c) => c.$1 < 300);
+        }
+      }
     }
     if (_departing) cands.removeWhere((c) => c.$1 > arriveM - 420);
 
@@ -268,12 +281,20 @@ class LiveGuide {
     var arrived = false;
     if (!confirming && !wrongWay && !_departing) {
       _from ??= along;
-      // En cabecera, o ya fuera del recorrido cuando estaba a punto de llegar
-      // (muchos dan la vuelta por otra calle que la del CRTM).
-      arrived = along - _from! > 100 &&
-          (off < 60
-              ? along >= math.min(arriveM - (arriveM < path.lengthM ? 15 : 40), path.lengthM - 40)
-              : along >= arriveM - 150);
+      final end = path.pointAt(arriveM);
+      final toEnd = distanceM(lat, lon, end[0], end[1]);
+      if (toEnd < _minEnd) _minEnd = toEnd;
+      if (off < 60) {
+        // Si la guía empezó ya cerca de cabecera, basta con hacer medio camino.
+        arrived = along - _from! >= math.min(100, math.max(0, (arriveM - _from!) / 2)) &&
+            along >= math.min(arriveM - (arriveM < path.lengthM ? 15 : 40), path.lengthM - 40);
+      } else {
+        // Muchos dan la vuelta por otra calle que la del CRTM: también ha
+        // llegado si pasó por la cabecera, o casi, y ya se aleja de ella.
+        arrived = along - _from! > 100 &&
+            toEnd > _minEnd + 30 &&
+            (_minEnd < 60 ? along >= arriveM - 150 : along >= arriveM - 80);
+      }
     }
 
     if (!confirming) {
@@ -362,6 +383,7 @@ class LiveGuide {
 
   void reset() {
     _from = null;
+    _minEnd = double.infinity;
     _departing = false;
     _last = null;
     _lastTime = null;

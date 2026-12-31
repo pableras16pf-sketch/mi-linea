@@ -126,10 +126,12 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
     if (!_gpsOn) await _startGps();
     if (!mounted) return;
     if (!_gpsOn) {
-      // El cartel puede estar ya puesto: que se note que se ha pulsado.
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(_gpsMsg ?? 'Sin ubicación no se puede guiar.')));
+      // El aviso puede estar ya puesto: se cambia un momento para que se note
+      // que se ha pulsado.
+      final msg = _gpsMsg ?? 'Sin ubicación no se puede guiar.';
+      setState(() => _gpsMsg = 'Buscando tu posición…');
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (mounted && !_gpsOn) setState(() => _gpsMsg = msg);
       return;
     }
     _arrivedOff?.cancel();
@@ -236,6 +238,8 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
       time: p.timestamp);
 
   String? _lastStopName;
+  var _lastIsFirst = false; // circular: tras la cabecera viene otra vuelta
+  String? _shownKey; // variante encuadrada en el mapa
   double? _moveHead; // rumbo del último desplazamiento claro (grados)
 
   void _onPos(Position p) {
@@ -364,6 +368,7 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
       _fix = _pos == null || !_guiding ? null : _update(_pos!);
     }
     _lastStopName = line.stopById[pattern.stops.last]?.name;
+    _lastIsFirst = pattern.stops.first == pattern.stops.last;
     if (_fix?.wrongWay ?? false) {
       if (_suggestFor != '${line.routeId}|${pattern.id}') {
         _suggestFor = '${line.routeId}|${pattern.id}';
@@ -406,6 +411,21 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
     Widget body;
     if (_showMap) {
       final notes = app.store.notes.where((n) => n.line == app.lineKey);
+      // El mapa guarda su sitio al cambiar de línea o de variante: hay que
+      // encuadrar la nueva.
+      final shownKey = '${line.routeId}|${pattern.id}';
+      if (_shownKey != null && _shownKey != shownKey && !_guiding) {
+        _follow = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _guiding || path.points.length < 2) return;
+          try {
+            _map.fitCamera(CameraFit.bounds(
+                bounds: LatLngBounds.fromPoints([for (final p in path.points) LatLng(p[0], p[1])]),
+                padding: const EdgeInsets.all(32)));
+          } catch (_) {} // el mapa aún no está en pantalla
+        });
+      }
+      _shownKey = shownKey;
       body = Stack(children: [
         BaseMap(
           key: ValueKey('${line.routeId}|${pattern.id}'),
@@ -591,7 +611,11 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('En cabecera: $_arrived', maxLines: 1, overflow: TextOverflow.ellipsis, style: title),
-            const Text('Guía terminada. Pulsa «Guiar» para la siguiente vuelta.', style: small),
+            Text(
+                _lastIsFirst
+                    ? 'Guía terminada. Pulsa «Guiar» para la siguiente vuelta.'
+                    : 'Guía terminada. Para volver, elige el otro sentido arriba.',
+                style: small),
           ]),
         ),
       ]));
@@ -625,6 +649,21 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
       }
     } else if (fix != null && fix.confirming) {
       lines.add(const Text('Confirmando sentido… avanza unos metros', style: title));
+    } else if (fix != null && fix.offM > 80) {
+      // Lo de la próxima parada ya no es información al momento: en segundo plano.
+      final n = fix.nextStop;
+      lines.add(Row(children: [
+        const Icon(Icons.wrong_location_outlined, size: 26, color: Colors.orangeAccent),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Fuera del recorrido, a ${_m(fix.offM)}', style: title.copyWith(color: Colors.orangeAccent)),
+            if (n != null)
+              Text('Al volver: ${stops[n].name}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: small.copyWith(color: Colors.white54)),
+          ]),
+        ),
+      ]));
     } else if (fix != null) {
       final turn = fix.offM < 60 ? fix.nextTurn : null;
       final n = fix.nextStop;
@@ -663,7 +702,7 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
         ),
         if (n != null) ...[
           const SizedBox(width: 10),
-          Text(_m(fix.toNextM! + (fix.offM > 80 ? fix.offM : 0)), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(_m(fix.toNextM!), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         ],
       ]));
       if (sup) {
@@ -680,9 +719,6 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
               maxLines: 1, overflow: TextOverflow.ellipsis, style: small.copyWith(color: Colors.amber)));
           break;
         }
-      }
-      if (fix.offM > 80) {
-        lines.add(Text('Fuera del recorrido, a ${_m(fix.offM)}.', style: small.copyWith(color: Colors.white70)));
       }
     } else {
       lines.add(const Text('Esperando señal GPS…', style: small));

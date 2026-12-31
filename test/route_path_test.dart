@@ -594,4 +594,50 @@ void main() {
     }
     expect(bad, isEmpty);
   });
+
+  test('guía: Pi2, «Guiar» a 100 m de cabecera, aún llegando, termina al llegar', () {
+    final l = readLine('PI2');
+    for (final p in l.patterns) {
+      final r = buildRoutePath(p, l.stopById);
+      final g = guideOf(p, l, r);
+      var t = DateTime(2027);
+      double? end;
+      for (var a = g.arriveM - 100; a < r.lengthM && end == null; a += 7) {
+        final q = r.pointAt(a);
+        t = t.add(const Duration(seconds: 1));
+        final f = g.update(q[0], q[1], heading: (r.bearingAt(a) * 180 / math.pi + 360) % 360, speed: 7, time: t);
+        if (f.arrived) end = a;
+      }
+      expect(end, closeTo(g.arriveM, 30), reason: p.id);
+    }
+  });
+
+  test('guía: un desvío a 140 m de cabecera no la termina; pasar de largo por otra calle, sí', () {
+    // Recta de 2 km hacia el norte.
+    const k = 1 / 111320;
+    final stops = {
+      for (final (id, m) in [('a', 0.0), ('b', 1000.0), ('c', 2000.0)])
+        id: StopData(id: id, code: '', name: id, lat: 40.3 + m * k, lon: -3.73)
+    };
+    final r = buildRoutePath(
+        PatternData(id: 'p', name: '', shapeId: 's', stops: ['a', 'b', 'c'], shape: [
+          for (var m = 0; m <= 2000; m += 50) [40.3 + m * k, -3.73]
+        ]),
+        stops);
+    bool drive(List<(double, double)> way) {
+      final g = LiveGuide(r);
+      var t = DateTime(2027);
+      return way.any((q) => g
+          .update(40.3 + q.$1 * k, -3.73 + q.$2 * k / 0.7626, speed: 10, time: t = t.add(const Duration(seconds: 1)))
+          .arrived);
+    }
+
+    final main = [for (var m = 0.0; m <= 1860; m += 10) (m, 0.0)];
+    expect(drive([...main, for (var x = 10.0; x < 400; x += 10) (1860, x)]), isFalse);
+    expect(drive([
+      ...main,
+      for (var m = 1870.0; m <= 1950; m += 10) (m, 0.0),
+      for (var x = 10.0; x < 300; x += 10) (1950, x),
+    ]), isTrue);
+  });
 }
