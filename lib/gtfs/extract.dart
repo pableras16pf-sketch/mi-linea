@@ -8,7 +8,8 @@ import 'shape_fixes.dart';
 /// conductor descargó antes con esa misma versión del CRTM.
 /// 1: horas desplazadas una hora corregidas.
 /// 2: tramos rectos del CRTM corregidos (shape_fixes.dart).
-const dataRevision = 2;
+/// 3: Pi2 Los Gavilanes por calles y vuelta en la glorieta de Ferrocarril.
+const dataRevision = 3;
 
 /// Extrae una línea de un GTFS (ficheros ya descomprimidos como texto).
 /// [files] usa como clave el nombre del fichero: 'routes.txt', 'trips.txt', ...

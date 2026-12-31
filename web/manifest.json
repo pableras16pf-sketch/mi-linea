@@ -1,11 +1,13 @@
 {
-    "name": "linea_conductor",
-    "short_name": "linea_conductor",
+    "name": "Mi Línea",
+    "short_name": "Mi Línea",
+    "id": "/mi-linea/",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#1a1110",
+    "theme_color": "#1a1110",
+    "lang": "es",
+    "description": "Recorridos, horarios y guía GPS para conductores de autobús. App no oficial.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

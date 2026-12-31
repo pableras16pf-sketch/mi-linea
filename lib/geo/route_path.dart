@@ -271,30 +271,66 @@ RoutePath buildRoutePath(PatternData p, Map<String, StopData> stopById, {double 
   final stops = [for (final id in p.stops) if (stopById[id] != null) stopById[id]!];
 
   // Anclar cada parada a un tramo del trazado (índice del segmento y punto
-  // proyectado), avanzando siempre hacia delante.
+  // proyectado), avanzando siempre hacia delante. Si el trazado pasa varias
+  // veces cerca (ida y vuelta por la misma calle), se elige el conjunto de
+  // pasadas que mejor encaja: la parada queda a la derecha de la marcha, y el
+  // trazado se usa entero, de la primera parada a la última.
   final seg = List<int?>.filled(stops.length, null);
   final proj = List<List<double>?>.filled(stops.length, null);
-  var from = 0;
+  final cum = <double>[0];
+  for (var i = 1; i < shape.length; i++) {
+    cum.add(cum.last + distanceM(shape[i - 1][0], shape[i - 1][1], shape[i][0], shape[i][1]));
+  }
+  final passes = <List<_Pass>>[]; // de cada parada anclada
+  final anchored = <int>[];
   for (var s = 0; s < stops.length; s++) {
     final st = stops[s];
-    int? hit;
-    var hitD = double.infinity;
-    for (var i = from; i < shape.length - 1; i++) {
-      final d = distanceToSegmentM(
-          st.lat, st.lon, shape[i][0], shape[i][1], shape[i + 1][0], shape[i + 1][1]);
-      if (d <= anchorM) {
-        if (d < hitD) {
-          hit = i;
-          hitD = d;
+    final found = <_Pass>[];
+    for (var i = 0; i < shape.length - 1; i++) {
+      final a = shape[i], b = shape[i + 1];
+      final d = distanceToSegmentM(st.lat, st.lon, a[0], a[1], b[0], b[1]);
+      if (d > anchorM) continue;
+      final q = _projectOnSegment(st.lat, st.lon, a, b);
+      final k = math.cos(st.lat * math.pi / 180);
+      final cross = (b[1] - a[1]) * k * (st.lat - a[0]) - (b[0] - a[0]) * (st.lon - a[1]) * k;
+      var cost = d;
+      if (d > 4 && cross > 0) cost += 25; // a la izquierda de la marcha
+      final along = cum[i] + distanceM(a[0], a[1], q[0], q[1]);
+      if (s == 0) cost += math.min(along, 1000) * 0.2;
+      if (s == stops.length - 1) cost += math.min(cum.last - along, 1000) * 0.2;
+      found.add(_Pass(i, along, q, cost));
+    }
+    if (found.isEmpty) continue;
+    if (passes.isNotEmpty) {
+      final prevStop = stops[anchored.last];
+      final far = anchored.last == s - 1
+          ? distanceM(prevStop.lat, prevStop.lon, st.lat, st.lon) * 4 + 800
+          : double.infinity;
+      for (final c in found) {
+        for (final b in passes.last) {
+          if (b.along > c.along + 0.01 || b.total == double.infinity) continue;
+          final t = b.total + c.cost + (c.along - b.along > far ? 200 : 0);
+          if (t < c.total) {
+            c.total = t;
+            c.back = b;
+          }
         }
-      } else if (hit != null) {
-        break; // ya pasó el punto más cercano de esta pasada
+      }
+      // Ninguna pasada por delante de la anterior: esta parada queda sin anclar.
+      if (found.every((c) => c.total == double.infinity)) continue;
+    } else {
+      for (final c in found) {
+        c.total = c.cost;
       }
     }
-    if (hit != null) {
-      seg[s] = hit;
-      proj[s] = _projectOnSegment(st.lat, st.lon, shape[hit], shape[hit + 1]);
-      from = hit;
+    passes.add(found);
+    anchored.add(s);
+  }
+  if (passes.isNotEmpty) {
+    _Pass? c = passes.last.reduce((x, y) => x.total <= y.total ? x : y);
+    for (var n = anchored.length - 1; n >= 0 && c != null; n--, c = c.back) {
+      seg[anchored[n]] = c.seg;
+      proj[anchored[n]] = c.point;
     }
   }
 
@@ -340,6 +376,17 @@ RoutePath buildRoutePath(PatternData p, Map<String, StopData> stopById, {double 
       along.isEmpty ? 0.0 : along[stopIdx.length > s ? stopIdx[s] : along.length - 1]
   ]);
   return r0;
+}
+
+/// Una pasada del trazado cerca de una parada.
+class _Pass {
+  final int seg;
+  final double along;
+  final List<double> point;
+  final double cost;
+  double total = double.infinity; // coste desde la primera parada
+  _Pass? back;
+  _Pass(this.seg, this.along, this.point, this.cost);
 }
 
 List<double> _projectOnSegment(double lat, double lon, List<double> a, List<double> b) {

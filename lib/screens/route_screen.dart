@@ -13,6 +13,7 @@ import '../geo/geo.dart';
 import '../geo/live.dart';
 import '../geo/route_path.dart';
 import '../model/line.dart';
+import '../standalone_stub.dart' if (dart.library.js_interop) '../standalone_web.dart';
 import '../store/store.dart';
 import 'help_tip.dart';
 import 'line_map.dart';
@@ -38,7 +39,6 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
   final _map = MapController();
   var _gpsOn = false;
   var _guiding = false;
-  double? _guideFrom; // metros del recorrido donde empezó la guía
   String? _arrived; // cabecera a la que se ha llegado
   Timer? _arrivedOff;
   var _starting = false; // pidiendo permisos: no admitir un segundo toque
@@ -129,7 +129,6 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
     _guide?.reset();
     setState(() {
       _guiding = true;
-      _guideFrom = null;
       _arrived = null;
       _follow = true;
       _fix = _pos == null ? null : _update(_pos!);
@@ -268,15 +267,11 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
       _fix = fix;
       _gpsMsg = null;
     });
-    if (fix != null && !fix.confirming && !fix.wrongWay && fix.offM < 60) {
-      _guideFrom ??= fix.alongM;
-      final path = _guide!.path;
-      // En cabecera final: la guía acaba sola (si de verdad ha hecho camino).
-      if (path.lengthM - fix.alongM <= 40 && fix.alongM - _guideFrom! > 100) {
-        _toPos = LatLng(p.latitude, p.longitude);
-        _endGuide(arrived: _lastStopName);
-        return;
-      }
+    // En cabecera final la guía acaba sola y queda el punto azul.
+    if (fix != null && fix.arrived) {
+      _toPos = LatLng(p.latitude, p.longitude);
+      _endGuide(arrived: _lastStopName);
+      return;
     }
     final target = LatLng(p.latitude, p.longitude);
     if (_shown == null) {
@@ -357,8 +352,8 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
     final pattern = line.patternById[_patternId] ?? line.patterns.first;
     final path = routePathOf(pattern, line.stopById);
     if (_guide?.path != path) {
-      _guide = LiveGuide(path);
-      _guideFrom = null;
+      _guide = LiveGuide(path,
+          arriveM: LiveGuide.arrivalM(path, [for (final id in pattern.stops) line.stopById[id]!.name]));
       _fix = _pos == null || !_guiding ? null : _update(_pos!);
     }
     _lastStopName = line.stopById[pattern.stops.last]?.name;
@@ -494,6 +489,7 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
           right: 0,
           top: 0,
           child: Column(children: [
+            if (inBrowserTab && !_guiding) const HelpTip('pantalla_completa'),
             const HelpTip('recorrido'),
             if (path.hasApprox) const HelpTip('tramo_aprox'),
             if (!_guiding) const HelpTip('gps'),
@@ -660,7 +656,7 @@ class _RouteScreenState extends State<RouteScreen> with SingleTickerProviderStat
         ),
         if (n != null) ...[
           const SizedBox(width: 10),
-          Text(_m(fix.toNextM!), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(_m(fix.toNextM! + (fix.offM > 80 ? fix.offM : 0)), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         ],
       ]));
       if (sup) {

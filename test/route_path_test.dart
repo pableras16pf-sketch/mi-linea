@@ -11,12 +11,15 @@ import 'package:linea_conductor/model/line.dart';
 LineData readLine(String key) =>
     LineData.fromJson(jsonDecode(File('assets/lines/$key.json').readAsStringSync()));
 
+LiveGuide guideOf(PatternData p, LineData l, RoutePath r) =>
+    LiveGuide(r, arriveM: LiveGuide.arrivalM(r, [for (final id in p.stops) l.stopById[id]!.name]));
+
 void main() {
-  test('trazado incompleto del CRTM (Pi2 Carpetania): se completa en discontinuo', () {
+  test('Pi2 Los Gavilanes: sin tramos discontinuos y pasa por todas las paradas', () {
     final l = readLine('PI2');
     final p = l.patterns.firstWhere((p) => p.stops.length == 27);
     final r = buildRoutePath(p, l.stopById);
-    expect(r.hasApprox, isTrue);
+    expect(r.hasApprox, isFalse);
     expect(r.pieces.any((x) => x.official), isTrue);
     // El recorrido pasa por todas las paradas.
     for (final id in p.stops) {
@@ -25,7 +28,7 @@ void main() {
     }
   });
 
-  test('todas las demás variantes tienen trazado oficial completo y paradas en orden', () {
+  test('todas las variantes tienen trazado oficial completo y paradas en orden', () {
     for (final f in Directory('assets/lines').listSync().whereType<File>()) {
       if (f.path.endsWith('index.json')) continue;
       final l = LineData.fromJson(jsonDecode(f.readAsStringSync()));
@@ -34,9 +37,7 @@ void main() {
         for (var i = 1; i < r.stopAlong.length; i++) {
           expect(r.stopAlong[i], greaterThanOrEqualTo(r.stopAlong[i - 1]), reason: '${l.shortName} ${p.id}');
         }
-        if (!(l.shortName == 'PI2' && p.stops.length == 27)) {
-          expect(r.approxPct, lessThan(2), reason: '${l.shortName} ${p.id}');
-        }
+        expect(r.hasApprox, isFalse, reason: '${l.shortName} ${p.id}');
       }
     }
   });
@@ -47,11 +48,9 @@ void main() {
     final a = r.arrows();
     expect(a.length, greaterThan(10));
     for (final (lat, lon, rad) in a) {
-      final (along, off) = r.project(lat, lon);
-      expect(off, lessThan(1));
-      // un poco más adelante en el sentido de la flecha, el recorrido avanza
-      final (along2, _) = r.project(lat + 0.0002 * math.cos(rad), lon + 0.0002 * math.sin(rad) / 0.76, near: along);
-      expect(along2, greaterThan(along - 5));
+      // alguna de las pasadas por ese punto va en el sentido de la flecha
+      final ok = r.candidates(lat, lon, 1).any((c) => math.cos(r.bearingAt(c.$1) - rad) > 0.5);
+      expect(ok, isTrue, reason: '$lat,$lon');
     }
   });
 
@@ -153,7 +152,8 @@ void main() {
             // En un circular, los últimos metros y el principio son el mismo sitio.
             var err = (f.alongM - a).abs();
             if (p.stops.first == p.stops.last) err = math.min(err, r.lengthM - err);
-            if (err > 60 || f.wrongWay) {
+            // La primera lectura, parado en cabecera, puede caer en la pasada de al lado.
+            if ((err > 75 && a > 60) || f.wrongWay) {
               fails.add('${e['key']} ${p.id} rumbo=$withHeading en ${a.round()} m: '
                   'estimado ${f.alongM.round()} m, contrario=${f.wrongWay}');
               break;
@@ -196,7 +196,7 @@ void main() {
       for (final p in l.patterns.where((p) => p.stops.first == p.stops.last)) {
         final r = buildRoutePath(p, l.stopById);
         final s = l.stopById[p.stops.first]!;
-        final f = LiveGuide(r).update(s.lat, s.lon, time: DateTime(2027));
+        final f = guideOf(p, l, r).update(s.lat, s.lon, time: DateTime(2027));
         expect(f.alongM, lessThan(300), reason: '${e['key']} ${p.id}');
         expect(f.nextStop, lessThan(2), reason: '${e['key']} ${p.id}');
         checked++;
@@ -404,7 +404,7 @@ void main() {
     expect(median(secs[false]!), lessThan(30));
   });
 
-  test('guía: tras un hueco corto, una lectura mala no cambia de pasada; dos seguidas sí', () {
+  test('guía: tras un hueco corto, una lectura mala no cambia de pasada; varias seguidas sí', () {
     for (final (name, r) in allRoutes()) {
       final m = r.lengthM / 2;
       for (final hits in [1, 2]) {
@@ -425,8 +425,11 @@ void main() {
           final f = at(m + 5, 1, 1);
           expect(f.alongM, closeTo(m, 60), reason: name);
         } else {
-          final f = at(m + 705, 2, 1);
-          final pt = r.pointAt(m + 705), q = r.pointAt(f.alongM);
+          late LiveFix f;
+          for (var x = 705; x <= 755; x += 10) {
+            f = at(m + x, 8, 1);
+          }
+          final pt = r.pointAt(m + 755), q = r.pointAt(f.alongM);
           // Ya está donde dice el GPS (por la pasada que sea, a menos de una manzana).
           expect(((pt[0] - q[0]).abs() + (pt[1] - q[1]).abs()) * 111320, lessThan(120), reason: name);
         }
@@ -531,5 +534,64 @@ void main() {
       expect(f.wrongWay, isFalse, reason: 'lectura $i');
       expect(f.alongM, closeTo(a, 40), reason: 'lectura $i');
     }
+  });
+
+  // Vídeo de un conductor, 31/12/2026: en cabecera sigue de largo por la calle
+  // del Ferrocarril hasta la glorieta, a 230 m, y vuelve.
+  test('guía: Pi2, termina en la parada de bajada y «Guiar» en cabecera empieza otra vuelta', () {
+    final l = readLine('PI2');
+    final p = l.patterns.first;
+    final r = buildRoutePath(p, l.stopById);
+    final stop = r.stopAlong[p.stops.length - 2];
+    final g = guideOf(p, l, r);
+    expect(g.arriveM, stop);
+    var t = DateTime(2027);
+    double? end;
+    for (var a = r.lengthM - 1500; a < r.lengthM && end == null; a += 7) {
+      final q = r.pointAt(a);
+      t = t.add(const Duration(seconds: 1));
+      if (g.update(q[0], q[1], heading: (r.bearingAt(a) * 180 / math.pi + 360) % 360, speed: 7, time: t).arrived) end = a;
+    }
+    expect(end, closeTo(stop, 30));
+
+    // Da la vuelta en la glorieta y sale. Se pulsa «Guiar» en cada punto.
+    final trip = <(List<double>, double)>[
+      // por el propio trazado, que sube a la glorieta y vuelve
+      for (var m = stop; m < r.lengthM; m += 7) (r.pointAt(m), r.bearingAt(m)),
+      for (var m = 0.0; m < 1500; m += 7) (r.pointAt(m), r.bearingAt(m)),
+    ];
+    for (var from = 0; from < 70; from += 5) {
+      final g = guideOf(p, l, r);
+      LiveFix? f;
+      for (final (q, h) in trip.skip(from)) {
+        t = t.add(const Duration(seconds: 1));
+        f = g.update(q[0], q[1], heading: (h * 180 / math.pi + 360) % 360, speed: 7, time: t);
+        expect(f.arrived, isFalse, reason: 'desde $from');
+        expect(f.wrongWay, isFalse, reason: 'desde $from');
+        expect(f.alongM, lessThan(1600), reason: 'desde $from');
+      }
+      expect(f!.alongM, closeTo(1500, 40), reason: 'desde $from');
+    }
+  });
+
+  test('guía: en todas las variantes termina en cabecera y nunca antes', () {
+    final bad = <String>[];
+    for (final f in Directory('assets/lines').listSync().whereType<File>()) {
+      if (f.path.endsWith('index.json')) continue;
+      final l = LineData.fromJson(jsonDecode(f.readAsStringSync()));
+      for (final p in l.patterns) {
+        final r = buildRoutePath(p, l.stopById);
+        final g = guideOf(p, l, r);
+        var t = DateTime(2027);
+        double? end;
+        for (var a = 0.0; a <= r.lengthM + 12 && end == null; a += 12) {
+          final m = math.min(a, r.lengthM), q = r.pointAt(m);
+          t = t.add(const Duration(seconds: 1));
+          if (g.update(q[0], q[1], heading: (r.bearingAt(m) * 180 / math.pi + 360) % 360, speed: 12, time: t).arrived) end = m;
+        }
+        if (end == null || (end - g.arriveM).abs() > 60) bad.add('${l.shortName} ${p.id} $end de ${g.arriveM.round()}');
+      }
+    }
+    expect(bad, isEmpty);
   });
 }

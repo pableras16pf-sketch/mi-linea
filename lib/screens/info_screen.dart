@@ -8,7 +8,7 @@ import 'help_tip.dart';
 
 /// Versión de la app, para decirla al avisar de un fallo. Un test comprueba
 /// que es la de pubspec.yaml.
-const appVersion = '1.2.0';
+const appVersion = '1.3.0';
 
 class InfoScreen extends StatefulWidget {
   const InfoScreen({super.key});

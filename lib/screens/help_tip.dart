@@ -18,6 +18,12 @@ const helpTips = <String, (IconData, String)>{
         'el giro, la próxima parada y los metros. En cabecera la guía termina sola. Pon el móvil en un '
         'soporte y no lo toques conduciendo.',
   ),
+  'pantalla_completa': (
+    Icons.fullscreen,
+    'Para verla a pantalla completa, sin las barras del navegador: en iPhone, botón Compartir → «Añadir a '
+        'pantalla de inicio»; en Android, menú ⋮ → «Añadir a pantalla de inicio» o «Instalar». Ábrela '
+        'luego desde el icono. En iPhone empieza vacía: pasa antes tus notas con «Pasar a un compañero».'
+  ),
   'tramo_aprox': (
     Icons.timeline,
     'Las líneas discontinuas son tramos que el CRTM no publica dibujados: se unen las paradas en recta. '

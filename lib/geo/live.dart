@@ -20,8 +20,11 @@ class LiveFix {
   /// Va en sentido contrario al recorrido elegido de forma sostenida.
   final bool wrongWay;
 
+  /// Ha llegado a la cabecera final: la guía ha terminado.
+  final bool arrived;
+
   LiveFix(this.alongM, this.offM, this.nextStop, this.toNextM,
-      {this.nextTurn, this.toTurnM, this.heading = 0, this.confirming = false, this.wrongWay = false});
+      {this.nextTurn, this.toTurnM, this.heading = 0, this.confirming = false, this.wrongWay = false, this.arrived = false});
 }
 
 /// Sigue la posición sobre un recorrido con continuidad: entre las pasadas
@@ -31,7 +34,23 @@ class LiveFix {
 /// desempata, y sólo en marcha (por debajo de ~15 km/h es poco fiable).
 class LiveGuide {
   final RoutePath path;
-  LiveGuide(this.path);
+
+  /// Metros del recorrido en los que se llega a la cabecera final (ver
+  /// [arrivalM]).
+  final double arriveM;
+  LiveGuide(this.path, {double? arriveM}) : arriveM = arriveM ?? path.lengthM;
+
+  /// Muchas líneas acaban en dos paradas seguidas con el mismo nombre, la de
+  /// bajada y la de salida, y entre las dos el autobús da la vuelta por donde
+  /// puede. Ahí se ha llegado al alcanzar la primera.
+  static double arrivalM(RoutePath path, List<String> stopNames) {
+    final n = stopNames.length;
+    if (n < 3 || path.stopAlong.length != n || stopNames[n - 1] != stopNames[n - 2]) return path.lengthM;
+    return path.lengthM - path.stopAlong[n - 2] <= 800 ? path.stopAlong[n - 2] : path.lengthM;
+  }
+
+  double? _from; // metros donde empezó la guía
+  var _departing = false; // empezada en la cabecera de un circular, sin salir aún
 
   double? _last; // metros recorridos en la última lectura aceptada
   DateTime? _lastTime;
@@ -66,7 +85,22 @@ class LiveGuide {
     final acc = accuracy.isFinite && accuracy > 0 ? math.min(accuracy, 60.0) : 10.0;
     final maxD = math.max(60.0, 3 * acc + 30);
     final gpsHead = heading != null && heading >= 0 && speed >= headingSpeed ? heading * math.pi / 180 : null;
-    final cands = path.candidates(lat, lon, maxD);
+    final cands = path.candidates(lat, lon, maxD).toList();
+
+    // Empezar en la cabecera de un circular es empezar la vuelta, aunque se
+    // esté en la parada de bajada o dando la vuelta: hasta que salga, no se
+    // mira el final del recorrido.
+    if (_last == null && !_departing && _circular && path.lengthM > 1500) {
+      final toStart = distanceM(lat, lon, path.points.first[0], path.points.first[1]);
+      double nearest(bool Function(double) where) =>
+          cands.where((c) => where(c.$1)).fold(double.infinity, (m, c) => math.min(m, c.$2));
+      final zone = arriveM - 150;
+      final ends = nearest((a) => a < 300 || a >= zone), rest = nearest((a) => a >= 300 && a < zone);
+      // El rodeo de cabecera (la glorieta, por ejemplo) va en el trazado y puede
+      // alejarse más que la distancia que se admite fuera de él.
+      _departing = cands.isEmpty ? toStart < 300 : toStart < 700 && ends + 25 < rest;
+    }
+    if (_departing) cands.removeWhere((c) => c.$1 > arriveM - 420);
 
     double along, off;
     var confirming = false;
@@ -77,6 +111,10 @@ class LiveGuide {
       // Y no se da por hecho que esté en otra pasada sólo por pasar cerca:
       // se queda donde iba hasta que vuelva al recorrido.
       if (_last != null) along = _last!;
+      if (_last == null && _departing) {
+        along = 0;
+        off = distanceM(lat, lon, path.points.first[0], path.points.first[1]);
+      }
       _wasOff = true;
       _offSince ??= time;
     } else if (_last == null) {
@@ -218,6 +256,23 @@ class LiveGuide {
       }
     }
 
+    if (_departing) {
+      wrongWay = false; // maniobrando en cabecera
+      _wrongSince = null;
+      if (along > 300) _departing = false;
+    }
+
+    var arrived = false;
+    if (!confirming && !wrongWay && !_departing) {
+      _from ??= along;
+      // En cabecera, o ya fuera del recorrido cuando estaba a punto de llegar
+      // (muchos dan la vuelta por otra calle que la del CRTM).
+      arrived = along - _from! > 100 &&
+          (off < 60
+              ? along >= math.min(arriveM - (arriveM < path.lengthM ? 15 : 40), path.lengthM - 40)
+              : along >= arriveM - 150);
+    }
+
     if (!confirming) {
       _last = along;
       _lastTime = time;
@@ -244,7 +299,8 @@ class LiveGuide {
         toTurnM: turn == null ? null : math.max(0, turn.alongM - along),
         heading: path.bearingAt(along),
         confirming: confirming,
-        wrongWay: wrongWay);
+        wrongWay: wrongWay,
+        arrived: arrived);
   }
 
   /// Primera lectura: si hay varias pasadas casi igual de cerca, se elige por
@@ -302,6 +358,8 @@ class LiveGuide {
   }
 
   void reset() {
+    _from = null;
+    _departing = false;
     _last = null;
     _lastTime = null;
     _lastLat = _lastLon = null;
